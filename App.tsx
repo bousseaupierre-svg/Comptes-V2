@@ -1,236 +1,67 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import {
-  Activity, ArrowDownLeft, ArrowUpRight, Building2, ChevronDown,
-  CreditCard, Home, Landmark, LogOut, Menu, PiggyBank,
-  RefreshCw, ShieldCheck, Wallet
-} from 'lucide-react'
+import { Activity, Archive, Building2, ChevronDown, ChevronRight, CirclePlus, CreditCard, History, Home, Landmark, LogOut, Menu, PiggyBank, Plus, RefreshCw, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './supabase'
 
-type Household = { id: string; nom: string; devise: string }
-type Account = { id: string; nom: string; type_compte_id: string; compte_parent_id: string | null; est_actif: boolean }
-type Transaction = { id: string; date_operation: string; libelle: string; montant: number; compte_id: string }
-type Snapshot = { patrimoine_net: number | null; periode: string; statut: string }
+type Household = { id:string; nom:string; devise:string }
+type AccountType = { id:string; code:string; nom:string; description:string|null; regle_valorisation:string|null; autorise_sous_comptes:boolean; modules:string[] }
+type Owner = { id:string; code:string; nom:string }
+type Account = { id:string; nom:string; libelle:string|null; type_compte_id:string; compte_parent_id:string|null; est_actif:boolean; archived_at:string|null; date_ouverture:string|null; type?:AccountType; owners?:{id:string;nom:string;code:string;quote_part:number}[]; balance?:number|null; balanceDate?:string|null; children?:Account[] }
+type Balance = { id:string; date_solde:string; solde:number; version:number; est_courant:boolean; origine:string; commentaire:string|null; created_at:string }
+const euro=(v:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:2}).format(v)
+const today=()=>new Date().toISOString().slice(0,10)
+const dateFr=(v:string)=>new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'short',year:'numeric'}).format(new Date(v+'T12:00:00'))
 
-const euro = (value: number) => new Intl.NumberFormat('fr-FR', {
-  style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
-}).format(value)
-
-const shortDate = (value: string) => new Intl.DateTimeFormat('fr-FR', {
-  day: '2-digit', month: 'short',
-}).format(new Date(`${value}T12:00:00`))
-
-function App() {
-  const [session, setSession] = useState<Session | null>(null)
-  const [authReady, setAuthReady] = useState(false)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [authBusy, setAuthBusy] = useState(false)
-  const [authError, setAuthError] = useState('')
-  const [household, setHousehold] = useState<Household | null>(null)
-  const [role, setRole] = useState('')
-  const [accounts, setAccounts] = useState<Account[]>([])
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
-  const [income, setIncome] = useState(0)
-  const [expenses, setExpenses] = useState(0)
-  const [loading, setLoading] = useState(false)
-  const [dataError, setDataError] = useState('')
-  const [mobileMenu, setMobileMenu] = useState(false)
-
-  useEffect(() => {
-    if (!supabase) { setAuthReady(true); return }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
-      setAuthReady(true)
-    })
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession)
-    })
-    return () => listener.subscription.unsubscribe()
-  }, [])
-
-  const loadDashboard = useCallback(async () => {
-    if (!supabase || !session?.user) return
-    setLoading(true)
-    setDataError('')
-    try {
-      const { data: membership, error: memberError } = await supabase
-        .from('membres_foyer')
-        .select('foyer_id, role, statut')
-        .eq('user_id', session.user.id)
-        .eq('statut', 'actif')
-        .maybeSingle()
-      if (memberError) throw memberError
-      if (!membership) throw new Error("Votre compte n'est rattaché à aucun foyer actif.")
-
-      const { data: home, error: homeError } = await supabase
-        .from('foyers').select('id, nom, devise').eq('id', membership.foyer_id).maybeSingle()
-      if (homeError) throw homeError
-      if (!home) throw new Error("Le foyer associé à votre compte est introuvable.")
-      setHousehold(home)
-      setRole(membership.role)
-
-      const now = new Date()
-      const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-      const next = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10)
-
-      const [accountResult, txResult, monthResult, snapshotResult] = await Promise.all([
-        supabase.from('comptes').select('id, nom, type_compte_id, compte_parent_id, est_actif')
-          .eq('foyer_id', home.id).eq('est_actif', true).is('archived_at', null),
-        supabase.from('transactions').select('id, date_operation, libelle, montant, compte_id')
-          .eq('foyer_id', home.id).is('archived_at', null)
-          .order('date_operation', { ascending: false }).limit(8),
-        supabase.from('transactions').select('montant')
-          .eq('foyer_id', home.id).is('archived_at', null)
-          .gte('date_operation', start).lt('date_operation', next),
-        supabase.from('situations_mensuelles')
-          .select('patrimoine_net, periode, statut').eq('foyer_id', home.id)
-          .eq('est_courante', true).eq('statut', 'validee')
-          .order('periode', { ascending: false }).limit(1).maybeSingle(),
-      ])
-      for (const result of [accountResult, txResult, monthResult, snapshotResult]) {
-        if (result.error) throw result.error
-      }
-      setAccounts(accountResult.data ?? [])
-      setTransactions(txResult.data ?? [])
-      const amounts = monthResult.data ?? []
-      setIncome(amounts.reduce((sum, row) => sum + Math.max(Number(row.montant), 0), 0))
-      setExpenses(amounts.reduce((sum, row) => sum + Math.max(-Number(row.montant), 0), 0))
-      setSnapshot(snapshotResult.data)
-    } catch (error) {
-      setDataError(error instanceof Error ? error.message : 'Impossible de charger le tableau de bord.')
-    } finally {
-      setLoading(false)
-    }
-  }, [session])
-
-  useEffect(() => {
-    if (session) void loadDashboard()
-    else {
-      setHousehold(null); setAccounts([]); setTransactions([]); setSnapshot(null)
-    }
-  }, [session, loadDashboard])
-
-  const displayName = useMemo(() => {
-    const raw = session?.user.email?.split('@')[0] ?? 'Utilisateur'
-    return raw.split(/[._-]/).filter(Boolean).map(s => s[0].toUpperCase() + s.slice(1)).join(' ')
-  }, [session])
-
-  async function signIn(event: FormEvent) {
-    event.preventDefault()
-    if (!supabase) return
-    setAuthBusy(true); setAuthError('')
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    if (error) setAuthError('Connexion impossible. Vérifiez votre adresse e-mail et votre mot de passe.')
-    setAuthBusy(false)
-  }
-
-  async function signOut() {
-    if (!supabase) return
-    await supabase.auth.signOut()
-  }
-
-  if (!isSupabaseConfigured) return <SetupScreen />
-  if (!authReady) return <div className="screen-center"><div className="loader" /><span>Vérification de la session…</span></div>
-  if (!session) return (
-    <main className="login-page">
-      <section className="login-aside">
-        <div className="brand"><span className="brand-mark"><Wallet size={22} /></span><span>comptes<span className="brand-dot">.</span></span></div>
-        <div className="login-message">
-          <span className="eyebrow">ESPACE FINANCIER FAMILIAL</span>
-          <h1>Votre foyer.<br /><em>Une vision claire.</em></h1>
-          <p>Retrouvez vos comptes, vos projets et votre patrimoine dans un espace partagé et sécurisé.</p>
-        </div>
-        <div className="login-foot"><ShieldCheck size={16} /> Connexion sécurisée · Données privées au foyer</div>
-      </section>
-      <section className="login-panel">
-        <form className="login-card" onSubmit={signIn}>
-          <div className="mobile-brand brand"><span className="brand-mark"><Wallet size={20} /></span><span>comptes<span className="brand-dot">.</span></span></div>
-          <span className="eyebrow">BON RETOUR</span>
-          <h2>Se connecter</h2>
-          <p className="muted">Accédez à votre espace financier.</p>
-          <label htmlFor="email">Adresse e-mail</label>
-          <input id="email" type="email" autoComplete="username" required value={email}
-            onChange={e => setEmail(e.target.value)} placeholder="vous@exemple.fr" />
-          <label htmlFor="password">Mot de passe</label>
-          <input id="password" type="password" autoComplete="current-password" required value={password}
-            onChange={e => setPassword(e.target.value)} placeholder="Votre mot de passe" />
-          {authError && <div className="error-box" role="alert">{authError}</div>}
-          <button className="primary-btn" disabled={authBusy}>{authBusy ? 'Connexion…' : 'Se connecter'}</button>
-          <p className="login-help">Mot de passe oublié ? Utilisez le lien de réinitialisation de Supabase ou contactez un administrateur.</p>
-        </form>
-        <div className="panel-foot">Comptes V2 <span>•</span> Foyer Bousseau</div>
-      </section>
-    </main>
-  )
-
-  return (
-    <div className="app-shell">
-      <aside className={`sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>
-        <div className="brand"><span className="brand-mark"><Wallet size={21} /></span><span>comptes<span className="brand-dot">.</span></span></div>
-        <div className="household-switch"><span className="household-avatar">FB</span><span><b>{household?.nom ?? 'Chargement…'}</b><small>Espace familial</small></span><ChevronDown size={15} /></div>
-        <div className="nav-label">VOTRE ESPACE</div>
-        <nav>
-          <a className="nav-link active" href="#dashboard" onClick={() => setMobileMenu(false)}><Home size={18} /> Tableau de bord</a>
-          <span className="nav-link disabled"><Wallet size={18} /> Comptes <small>À venir</small></span>
-          <span className="nav-link disabled"><Activity size={18} /> Opérations <small>À venir</small></span>
-          <span className="nav-link disabled"><PiggyBank size={18} /> Placements <small>À venir</small></span>
-          <span className="nav-link disabled"><Building2 size={18} /> Immobilier <small>À venir</small></span>
-          <span className="nav-link disabled"><Landmark size={18} /> Prêts & fiscalité <small>À venir</small></span>
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="security-note"><ShieldCheck size={17} /><span><b>Espace protégé</b><small>Accès réservé aux membres du foyer</small></span></div>
-          <button className="logout-btn" onClick={signOut}><LogOut size={17} /> Déconnexion</button>
-        </div>
-      </aside>
-
-      {mobileMenu && <button className="scrim" aria-label="Fermer le menu" onClick={() => setMobileMenu(false)} />}
-      <main className="main-area" id="dashboard">
-        <header className="topbar">
-          <button className="icon-btn mobile-menu-btn" aria-label="Ouvrir le menu" onClick={() => setMobileMenu(true)}><Menu size={20} /></button>
-          <div className="breadcrumb">Espace familial <span>/</span> <b>Tableau de bord</b></div>
-          <div className="top-actions"><span className="role-pill">{role === 'admin' ? 'Administrateur' : 'Membre'}</span><button className="icon-btn" title="Actualiser" onClick={() => void loadDashboard()}><RefreshCw size={17} /></button><div className="user-avatar">{displayName.slice(0,1)}</div><span className="user-name">{displayName}</span></div>
-        </header>
-        <div className="content">
-          <div className="page-heading"><div><span className="eyebrow">VOTRE SITUATION FINANCIÈRE</span><h1>Bonjour {displayName.split(' ')[0]} <span className="wave">✦</span></h1><p className="muted">Voici le résumé de votre foyer pour {new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date())}.</p></div><div className="date-chip">{new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',year:'numeric'}).format(new Date())}</div></div>
-          {dataError && <div className="error-box dashboard-error">{dataError}</div>}
-          <section className="metrics-grid">
-            <Metric icon={<Wallet size={19}/>} label="Comptes actifs" value={String(accounts.length)} foot="Comptes rattachés au foyer" tone="blue" />
-            <Metric icon={<ArrowDownLeft size={19}/>} label="Entrées du mois" value={euro(income)} foot="Flux positifs enregistrés" tone="green" />
-            <Metric icon={<ArrowUpRight size={19}/>} label="Sorties du mois" value={euro(expenses)} foot="Flux négatifs enregistrés" tone="orange" />
-            <Metric icon={<CreditCard size={19}/>} label="Patrimoine net" value={snapshot?.patrimoine_net == null ? 'À établir' : euro(Number(snapshot.patrimoine_net))} foot={snapshot ? `Situation validée · ${shortDate(snapshot.periode)}` : 'Première situation non encore validée'} tone="violet" />
-          </section>
-          <section className="dashboard-grid">
-            <div className="surface recent-panel">
-              <div className="surface-heading"><div><h2>Dernières opérations</h2><p>Les mouvements récents du foyer</p></div><span className="soft-tag">{transactions.length} affichée{transactions.length > 1 ? 's' : ''}</span></div>
-              {loading ? <div className="empty-state"><div className="loader"/><span>Chargement des données…</span></div> :
-                transactions.length ? <div className="transaction-list">{transactions.map(tx => <div className="transaction-row" key={tx.id}><span className={`tx-icon ${Number(tx.montant) >= 0 ? 'positive' : 'negative'}`}>{Number(tx.montant) >= 0 ? <ArrowDownLeft size={17}/> : <ArrowUpRight size={17}/>}</span><span className="tx-main"><b>{tx.libelle}</b><small>{shortDate(tx.date_operation)}</small></span><strong className={Number(tx.montant) >= 0 ? 'amount-positive' : 'amount-negative'}>{Number(tx.montant) > 0 ? '+' : ''}{euro(Number(tx.montant))}</strong></div>)}</div> :
-                  <div className="empty-state"><div className="empty-icon"><Activity size={22}/></div><b>Aucune opération pour le moment</b><span>Les opérations importées ou saisies apparaîtront ici.</span></div>}
-            </div>
-            <div className="surface side-panel">
-              <div className="surface-heading"><div><h2>Votre foyer</h2><p>Configuration de l’espace partagé</p></div><span className="status-dot"/></div>
-              <div className="household-card"><div className="large-household-avatar">FB</div><div><b>{household?.nom}</b><small>Devise de référence · {household?.devise ?? 'EUR'}</small></div></div>
-              <div className="info-line"><span>Membres connectés à l’espace</span><b>2 administrateurs</b></div>
-              <div className="info-line"><span>Comptes actifs</span><b>{accounts.length}</b></div>
-              <div className="info-line"><span>Propriétaires configurés</span><b>4</b></div>
-              <div className="setup-progress"><div className="progress-copy"><b>Premiers pas</b><span>{accounts.length ? 'Base en cours de constitution' : 'Votre espace est prêt à être configuré'}</span></div><div className="progress-track"><span style={{width: accounts.length ? '35%' : '20%'}}/></div></div>
-            </div>
-          </section>
-          <div className="footer-note"><ShieldCheck size={15}/> Vos données sont isolées par foyer et protégées par les règles d’accès Supabase.</div>
-        </div>
-      </main>
-    </div>
-  )
+function App(){
+ const [session,setSession]=useState<Session|null>(null),[authReady,setAuthReady]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[authBusy,setAuthBusy]=useState(false),[authError,setAuthError]=useState('')
+ const [household,setHousehold]=useState<Household|null>(null),[role,setRole]=useState(''),[types,setTypes]=useState<AccountType[]>([]),[owners,setOwners]=useState<Owner[]>([]),[accounts,setAccounts]=useState<Account[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ const [page,setPage]=useState<'dashboard'|'accounts'>('dashboard'),[showArchived,setShowArchived]=useState(false),[search,setSearch]=useState(''),[typeFilter,setTypeFilter]=useState(''),[ownerFilter,setOwnerFilter]=useState(''),[mobileMenu,setMobileMenu]=useState(false)
+ const [editing,setEditing]=useState<Account|null>(null),[showForm,setShowForm]=useState(false),[detail,setDetail]=useState<Account|null>(null),[history,setHistory]=useState<Balance[]>([]),[historyLoading,setHistoryLoading]=useState(false),[balanceForm,setBalanceForm]=useState(false),[balanceAmount,setBalanceAmount]=useState(''),[balanceDate,setBalanceDate]=useState(today()),[balanceComment,setBalanceComment]=useState(''),[saving,setSaving]=useState(false)
+ const [form,setForm]=useState({nom:'',libelle:'',type_compte_id:'',compte_parent_id:'',date_ouverture:today()});const [allocations,setAllocations]=useState<{proprietaire_id:string;quote_part:string}[]>([])
+ useEffect(()=>{if(!supabase){setAuthReady(true);return} supabase.auth.getSession().then(({data})=>{setSession(data.session);setAuthReady(true)});const {data:l}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>l.subscription.unsubscribe()},[])
+ const load=useCallback(async()=>{if(!supabase||!session?.user)return;setLoading(true);setError('');try{
+  const {data:m,error:me}=await supabase.from('membres_foyer').select('foyer_id,role,statut').eq('user_id',session.user.id).eq('statut','actif').maybeSingle();if(me)throw me;if(!m)throw Error('Aucun foyer actif associé à cet utilisateur.')
+  const [{data:h,error:he},{data:t,error:te},{data:o,error:oe},{data:a,error:ae}]=await Promise.all([
+   supabase.from('foyers').select('id,nom,devise').eq('id',m.foyer_id).single(),
+   supabase.from('types_comptes').select('id,code,nom,description,regle_valorisation,autorise_sous_comptes,modules').eq('actif',true).order('nom'),
+   supabase.from('proprietaires').select('id,code,nom').eq('foyer_id',m.foyer_id).is('archived_at',null).order('nom'),
+   supabase.from('comptes').select('id,nom,libelle,type_compte_id,compte_parent_id,est_actif,archived_at,date_ouverture').eq('foyer_id',m.foyer_id).order('nom')
+  ]);for(const e of [he,te,oe,ae])if(e)throw e;setHousehold(h);setRole(m.role);setTypes(t??[]);setOwners(o??[])
+  const ids=(a??[]).map((x:any)=>x.id);let ownerRows:any[]=[];let balanceRows:any[]=[]
+  if(ids.length){const [or,br]=await Promise.all([supabase.from('comptes_proprietaires').select('compte_id,proprietaire_id,quote_part,proprietaires(id,nom,code)').in('compte_id',ids),supabase.from('soldes_comptes').select('compte_id,solde,date_solde').in('compte_id',ids).eq('est_courant',true)]);if(or.error)throw or.error;if(br.error)throw br.error;ownerRows=or.data??[];balanceRows=br.data??[]}
+  const typeMap=new Map((t??[]).map((x:any)=>[x.id,x]));const enriched=(a??[]).map((x:any)=>({...x,type:typeMap.get(x.type_compte_id),owners:ownerRows.filter(y=>y.compte_id===x.id).map(y=>({id:y.proprietaires?.id,nom:y.proprietaires?.nom,code:y.proprietaires?.code,quote_part:Number(y.quote_part)})),balance:balanceRows.find(y=>y.compte_id===x.id)?.solde??null,balanceDate:balanceRows.find(y=>y.compte_id===x.id)?.date_solde??null})) as Account[];for(const x of enriched){if(x.type?.regle_valorisation==='somme_sous_comptes'){const kids=enriched.filter(k=>k.compte_parent_id===x.id&&!k.archived_at);if(kids.length){x.balance=kids.reduce((sum,k)=>sum+(Number(k.balance)||0),0);x.balanceDate=kids.map(k=>k.balanceDate).filter(Boolean).sort().at(-1)??null}}}setAccounts(enriched)
+ }catch(e){setError(e instanceof Error?e.message:'Erreur de chargement')}finally{setLoading(false)}},[session])
+ useEffect(()=>{if(session)void load();else{setHousehold(null);setAccounts([])}},[session,load])
+ const displayName=useMemo(()=>{const s=session?.user.email?.split('@')[0]??'Utilisateur';return s.split(/[._-]/).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1)).join(' ')},[session])
+ const visible=useMemo(()=>accounts.filter(a=>showArchived?!!a.archived_at:!a.archived_at).filter(a=>!typeFilter||a.type_compte_id===typeFilter).filter(a=>!ownerFilter||a.owners?.some(o=>o.id===ownerFilter)).filter(a=>(a.nom+' '+(a.libelle??'')).toLowerCase().includes(search.toLowerCase())),[accounts,showArchived,typeFilter,ownerFilter,search])
+ const total=useMemo(()=>accounts.filter(a=>!a.archived_at&&!a.compte_parent_id).reduce((s,a)=>s+(a.balance??0),0),[accounts])
+ async function signIn(e:FormEvent){e.preventDefault();if(!supabase)return;setAuthBusy(true);setAuthError('');const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(error)setAuthError('Connexion impossible. Vérifiez vos identifiants.');setAuthBusy(false)}
+ async function signOut(){await supabase?.auth.signOut()}
+ function openNew(parent?:Account){const defaultType=parent?types.find(t=>t.code==='especes')?.id??'':types.find(t=>t.code==='compte_courant')?.id??types[0]?.id??'';setEditing(null);setForm({nom:'',libelle:'',type_compte_id:defaultType,compte_parent_id:parent?.id??'',date_ouverture:today()});setAllocations(owners[0]?[{proprietaire_id:owners[0].id,quote_part:'100'}]:[]);setShowForm(true)}
+ function openEdit(a:Account){setEditing(a);setForm({nom:a.nom,libelle:a.libelle??'',type_compte_id:a.type_compte_id,compte_parent_id:a.compte_parent_id??'',date_ouverture:a.date_ouverture??today()});setAllocations(a.owners?.map(o=>({proprietaire_id:o.id,quote_part:String(o.quote_part)}))??[]);setShowForm(true)}
+ async function saveAccount(e:FormEvent){e.preventDefault();if(!supabase||!household||!session)return;const validAllocations=allocations.filter(x=>x.proprietaire_id);const allocationTotal=validAllocations.reduce((s,x)=>s+Number(x.quote_part),0);if(validAllocations.some(x=>!Number.isFinite(Number(x.quote_part))||Number(x.quote_part)<=0)||allocationTotal>100.0001){setError('Vérifiez les quotes-parts : chaque part doit être positive et le total ne peut pas dépasser 100 %.');return}setSaving(true);setError('');try{
+  const payload={foyer_id:household.id,nom:form.nom.trim(),libelle:form.libelle.trim()||null,type_compte_id:form.type_compte_id,compte_parent_id:form.compte_parent_id||null,date_ouverture:form.date_ouverture||null,created_by:session.user.id}
+  let id=editing?.id;if(editing){const {error}=await supabase.from('comptes').update({...payload,updated_at:new Date().toISOString()}).eq('id',id);if(error)throw error;const {error:del}=await supabase.from('comptes_proprietaires').delete().eq('compte_id',id);if(del)throw del}else{const {data,error}=await supabase.from('comptes').insert(payload).select('id').single();if(error)throw error;id=data.id}
+  if(validAllocations.length){const {error}=await supabase.from('comptes_proprietaires').insert(validAllocations.map(x=>({foyer_id:household.id,compte_id:id,proprietaire_id:x.proprietaire_id,quote_part:Number(x.quote_part)})));if(error)throw error}
+  setShowForm(false);setNotice(editing?'Compte modifié.':'Compte créé.');await load()
+ }catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible')}finally{setSaving(false)}}
+ async function archiveAccount(a:Account){if(!supabase||!confirm(`Archiver « ${a.nom} » ? Son historique sera conservé.`))return;const {error}=await supabase.from('comptes').update({archived_at:new Date().toISOString(),est_actif:false,updated_at:new Date().toISOString()}).eq('id',a.id);if(error)setError(error.message);else{setNotice('Compte archivé.');await load()}}
+ async function restoreAccount(a:Account){if(!supabase)return;const {error}=await supabase.from('comptes').update({archived_at:null,est_actif:true,updated_at:new Date().toISOString()}).eq('id',a.id);if(error)setError(error.message);else{setNotice('Compte restauré.');await load()}}
+ async function loadHistory(a:Account){if(!supabase)return;setDetail(a);setHistoryLoading(true);setHistory([]);const {data,error}=await supabase.from('soldes_comptes').select('id,date_solde,solde,version,est_courant,origine,commentaire,created_at').eq('compte_id',a.id).order('date_solde',{ascending:false}).order('version',{ascending:false});if(error)setError(error.message);else setHistory((data??[]) as Balance[]);setHistoryLoading(false)}
+ async function saveBalance(e:FormEvent){e.preventDefault();if(!supabase||!household||!session||!detail)return;setSaving(true);try{const {data:previous,error:pe}=await supabase.from('soldes_comptes').select('id,version').eq('compte_id',detail.id).eq('date_solde',balanceDate).eq('est_courant',true).maybeSingle();if(pe)throw pe;const {error}=await supabase.from('soldes_comptes').insert({foyer_id:household.id,compte_id:detail.id,date_solde:balanceDate,solde:Number(balanceAmount),origine:'manuel',version:(previous?.version??0)+1,solde_precedent_id:previous?.id??null,commentaire:balanceComment.trim()||null,created_by:session.user.id});if(error)throw error;setBalanceForm(false);setBalanceAmount('');setBalanceComment('');setNotice('Solde enregistré, l’ancienne version est conservée.');await load();await loadHistory({...detail,balance:Number(balanceAmount),balanceDate})}catch(e){setError(e instanceof Error?e.message:'Enregistrement du solde impossible')}finally{setSaving(false)}}
+ if(!isSupabaseConfigured)return <SetupScreen/>;if(!authReady)return <div className="screen-center"><div className="loader"/>Vérification de la session…</div>;if(!session)return <main className="login-page"><section className="login-aside"><div className="brand"><span className="brand-mark"><Wallet size={22}/></span><span>comptes<span className="brand-dot">.</span></span></div><div className="login-message"><span className="eyebrow">ESPACE FINANCIER FAMILIAL</span><h1>Votre foyer.<br/><em>Une vision claire.</em></h1><p>Retrouvez vos comptes, vos projets et votre patrimoine dans un espace partagé et sécurisé.</p></div><div className="login-foot"><ShieldCheck size={16}/> Connexion sécurisée · Données privées au foyer</div></section><section className="login-panel"><form className="login-card" onSubmit={signIn}><div className="mobile-brand brand"><span className="brand-mark"><Wallet size={20}/></span><span>comptes<span className="brand-dot">.</span></span></div><span className="eyebrow">BON RETOUR</span><h2>Se connecter</h2><p className="muted">Accédez à votre espace financier.</p><label htmlFor="email">Adresse e-mail</label><input id="email" type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="vous@exemple.fr"/><label htmlFor="password">Mot de passe</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Votre mot de passe"/>{authError&&<div className="error-box">{authError}</div>}<button className="primary-btn" disabled={authBusy}>{authBusy?'Connexion…':'Se connecter'}</button></form><div className="panel-foot">Comptes V2 <span>•</span> Foyer Bousseau</div></section></main>
+ return <div className="app-shell"><aside className={`sidebar ${mobileMenu?'sidebar-open':''}`}><div className="brand"><span className="brand-mark"><Wallet size={21}/></span><span>comptes<span className="brand-dot">.</span></span></div><div className="household-switch"><span className="household-avatar">FB</span><span><b>{household?.nom??'Chargement…'}</b><small>Espace familial</small></span><ChevronDown size={15}/></div><div className="nav-label">VOTRE ESPACE</div><nav><button className={`nav-link ${page==='dashboard'?'active':''}`} onClick={()=>{setPage('dashboard');setMobileMenu(false)}}><Home size={18}/> Tableau de bord</button><button className={`nav-link ${page==='accounts'?'active':''}`} onClick={()=>{setPage('accounts');setMobileMenu(false)}}><Wallet size={18}/> Comptes</button><span className="nav-link disabled"><Activity size={18}/> Opérations <small>À venir</small></span><span className="nav-link disabled"><PiggyBank size={18}/> Placements <small>À venir</small></span><span className="nav-link disabled"><Building2 size={18}/> Immobilier <small>À venir</small></span><span className="nav-link disabled"><Landmark size={18}/> Prêts & fiscalité <small>À venir</small></span></nav><div className="sidebar-bottom"><div className="security-note"><ShieldCheck size={17}/><span><b>Espace protégé</b><small>Accès réservé aux membres du foyer</small></span></div><button className="logout-btn" onClick={signOut}><LogOut size={17}/> Déconnexion</button></div></aside>{mobileMenu&&<button className="scrim" onClick={()=>setMobileMenu(false)} aria-label="Fermer le menu"/>}
+ <main className="main-area"><header className="topbar"><button className="icon-btn mobile-menu-btn" onClick={()=>setMobileMenu(true)} aria-label="Ouvrir le menu"><Menu size={20}/></button><div className="breadcrumb">Espace familial <span>/</span> <b>{page==='accounts'?'Comptes':'Tableau de bord'}</b></div><div className="top-actions"><span className="role-pill">{role==='admin'?'Administrateur':'Membre'}</span><button className="icon-btn" title="Actualiser" onClick={()=>void load()}><RefreshCw size={17}/></button><div className="user-avatar">{displayName.slice(0,1)}</div><span className="user-name">{displayName}</span></div></header>
+ <div className="content">{error&&<div className="error-box dashboard-error">{error}<button onClick={()=>setError('')} className="dismiss-error"><X size={14}/></button></div>}{notice&&<div className="notice-box">{notice}<button onClick={()=>setNotice('')}><X size={14}/></button></div>}
+ {page==='dashboard'?<><div className="page-heading"><div><span className="eyebrow">VOTRE SITUATION FINANCIÈRE</span><h1>Bonjour {displayName.split(' ')[0]} <span className="wave">✦</span></h1><p className="muted">Bienvenue dans votre espace familial.</p></div><div className="date-chip">{dateFr(today())}</div></div><section className="metrics-grid"><Metric icon={<Wallet size={19}/>} label="Comptes actifs" value={String(accounts.filter(a=>!a.archived_at).length)} foot="Comptes rattachés au foyer" tone="blue"/><Metric icon={<CreditCard size={19}/>} label="Solde des comptes" value={euro(total)} foot="Comptes racines uniquement" tone="violet"/><Metric icon={<ShieldCheck size={19}/>} label="Propriétaires" value={String(owners.length)} foot="Pierre · Marion · Enfants · Joint" tone="green"/><Metric icon={<Activity size={19}/>} label="Types disponibles" value={String(types.length)} foot="Types de comptes configurés" tone="orange"/></section><section className="surface dashboard-accounts"><div className="surface-heading"><div><h2>Vos comptes</h2><p>Accédez à la gestion des comptes du foyer</p></div><button className="primary-action" onClick={()=>setPage('accounts')}>Gérer les comptes <ChevronRight size={16}/></button></div>{accounts.filter(a=>!a.archived_at).length?accounts.filter(a=>!a.archived_at&&!a.compte_parent_id).slice(0,5).map(a=><AccountRow key={a.id} a={a} onDetail={()=>void loadHistory(a)}/>):<div className="empty-state"><div className="empty-icon"><Wallet size={22}/></div><b>Votre espace est prêt à être configuré</b><span>Créez votre premier compte pour commencer.</span><button className="primary-action" onClick={()=>{setPage('accounts');openNew()}}><Plus size={15}/> Créer un compte</button></div>}</section></>:<><div className="page-heading"><div><span className="eyebrow">GESTION DU FOYER</span><h1>Comptes</h1><p className="muted">Centralisez vos comptes, leurs propriétaires et leurs soldes.</p></div><button className="primary-action" onClick={()=>openNew()}><Plus size={16}/> Nouveau compte</button></div><section className="metrics-grid account-metrics"><Metric icon={<Wallet size={19}/>} label="Comptes actifs" value={String(accounts.filter(a=>!a.archived_at).length)} foot="Hors comptes archivés" tone="blue"/><Metric icon={<CreditCard size={19}/>} label="Solde consolidé" value={euro(total)} foot="Sans double comptage des parents" tone="violet"/><Metric icon={<PiggyBank size={19}/>} label="Sous-comptes" value={String(accounts.filter(a=>a.compte_parent_id&&!a.archived_at).length)} foot="Rattachés à une plateforme" tone="green"/><Metric icon={<Archive size={19}/>} label="Archivés" value={String(accounts.filter(a=>a.archived_at).length)} foot="Historique conservé" tone="orange"/></section><section className="surface accounts-surface"><div className="account-toolbar"><div className="search-box"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Rechercher un compte…"/></div><select value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}><option value="">Tous les types</option>{types.map(t=><option key={t.id} value={t.id}>{t.nom}</option>)}</select><select value={ownerFilter} onChange={e=>setOwnerFilter(e.target.value)}><option value="">Tous les propriétaires</option>{owners.map(o=><option key={o.id} value={o.id}>{o.nom}</option>)}</select><button className={`filter-toggle ${showArchived?'selected':''}`} onClick={()=>setShowArchived(!showArchived)}><Archive size={15}/> {showArchived?'Voir actifs':'Voir archivés'}</button></div>{loading?<div className="empty-state"><div className="loader"/>Chargement des comptes…</div>:visible.length?<div className="account-list">{visible.filter(a=>!a.compte_parent_id).map(a=><AccountTree key={a.id} account={a} all={accounts} onDetail={loadHistory} onEdit={openEdit} onArchive={archiveAccount} onRestore={restoreAccount} onAddChild={openNew}/>) }{visible.filter(a=>a.compte_parent_id&&(!accounts.find(p=>p.id===a.compte_parent_id)||!visible.some(v=>v.id===a.compte_parent_id))).map(a=><AccountTree key={a.id} account={a} all={accounts} onDetail={loadHistory} onEdit={openEdit} onArchive={archiveAccount} onRestore={restoreAccount} onAddChild={openNew}/>)}</div>:<div className="empty-state"><div className="empty-icon"><Wallet size={22}/></div><b>{showArchived?'Aucun compte archivé':'Aucun compte pour le moment'}</b><span>{showArchived?'Les comptes archivés apparaîtront ici.':'Ajoutez votre premier compte ou plateforme.'}</span>{!showArchived&&<button className="primary-action" onClick={()=>openNew()}><Plus size={15}/> Créer un compte</button>}</div>}</section></>}
+ <div className="footer-note"><ShieldCheck size={15}/> Données isolées par foyer et protégées par les règles d’accès Supabase.</div></div></main>
+ {showForm&&<div className="modal-backdrop" onClick={()=>setShowForm(false)}><form className="modal-card" onClick={e=>e.stopPropagation()} onSubmit={saveAccount}><div className="modal-head"><div><span className="eyebrow">CONFIGURATION</span><h2>{editing?'Modifier le compte':'Nouveau compte'}</h2></div><button type="button" className="icon-btn" onClick={()=>setShowForm(false)}><X size={18}/></button></div><label>Nom du compte *</label><input required autoFocus value={form.nom} onChange={e=>setForm({...form,nom:e.target.value})} placeholder="Ex. Boursorama, Trade Republic…"/><label>Type de compte *</label><select required value={form.type_compte_id} onChange={e=>setForm({...form,type_compte_id:e.target.value,compte_parent_id:types.find(t=>t.id===e.target.value)?.autorise_sous_comptes?form.compte_parent_id:''})}>{types.map(t=><option key={t.id} value={t.id}>{t.nom}</option>)}</select><label>Libellé / établissement (facultatif)</label><input value={form.libelle} onChange={e=>setForm({...form,libelle:e.target.value})} placeholder="Banque, plateforme…"/><label>Compte parent</label><select value={form.compte_parent_id} onChange={e=>setForm({...form,compte_parent_id:e.target.value})}><option value="">Aucun (compte principal)</option>{accounts.filter(a=>!a.archived_at&&a.type?.autorise_sous_comptes&&a.id!==editing?.id).map(a=><option key={a.id} value={a.id}>{a.nom}</option>)}</select><div className="allocation-heading"><label>Répartition des propriétaires</label><button type="button" className="text-action" onClick={()=>setAllocations([...allocations,{proprietaire_id:owners.find(o=>!allocations.some(x=>x.proprietaire_id===o.id))?.id??'',quote_part:'0'}])} disabled={allocations.length>=owners.length}>+ Ajouter un propriétaire</button></div>{allocations.map((allocation,index)=><div className="allocation-row" key={index}><select value={allocation.proprietaire_id} onChange={e=>setAllocations(allocations.map((x,i)=>i===index?{...x,proprietaire_id:e.target.value}:x))}><option value="">Choisir…</option>{owners.map(o=><option key={o.id} value={o.id} disabled={allocations.some((x,i)=>i!==index&&x.proprietaire_id===o.id)}>{o.nom}</option>)}</select><input aria-label="Quote-part en pourcentage" type="number" min="0" max="100" step="0.01" value={allocation.quote_part} onChange={e=>setAllocations(allocations.map((x,i)=>i===index?{...x,quote_part:e.target.value}:x))}/><button type="button" className="remove-allocation" onClick={()=>setAllocations(allocations.filter((_,i)=>i!==index))} aria-label="Retirer ce propriétaire"><X size={14}/></button></div>)}<small className="allocation-total">Total attribué : {allocations.reduce((s,x)=>s+(Number(x.quote_part)||0),0).toLocaleString('fr-FR')} % (maximum 100 %)</small><label>Date d’ouverture</label><input type="date" value={form.date_ouverture} onChange={e=>setForm({...form,date_ouverture:e.target.value})}/><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowForm(false)}>Annuler</button><button className="primary-action" disabled={saving}>{saving?'Enregistrement…':editing?'Enregistrer':'Créer le compte'}</button></div></form></div>}
+ {detail&&<div className="modal-backdrop" onClick={()=>{setDetail(null);setBalanceForm(false)}}><div className="modal-card history-modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">DÉTAIL DU COMPTE</span><h2>{detail.nom}</h2><p className="muted">{detail.type?.nom??'Compte'} · {detail.owners?.map(o=>`${o.nom} (${o.quote_part} %)`).join(', ')||'Sans propriétaire'}</p></div><button className="icon-btn" onClick={()=>{setDetail(null);setBalanceForm(false)}}><X size={18}/></button></div><div className="balance-highlight"><span>Dernier solde connu</span><strong>{detail.balance==null?'Non renseigné':euro(Number(detail.balance))}</strong><small>{detail.balanceDate?`Au ${dateFr(detail.balanceDate)}`:'Ajoutez une première valorisation'}</small></div>{balanceForm?<form onSubmit={saveBalance} className="balance-entry"><h3>Nouvelle valorisation</h3><label>Date du solde</label><input type="date" required value={balanceDate} onChange={e=>setBalanceDate(e.target.value)}/><label>Montant (€)</label><input type="number" step="0.01" required value={balanceAmount} onChange={e=>setBalanceAmount(e.target.value)} placeholder="0,00"/><label>Commentaire (facultatif)</label><input value={balanceComment} onChange={e=>setBalanceComment(e.target.value)} placeholder="Relevé de novembre…"/><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setBalanceForm(false)}>Annuler</button><button className="primary-action" disabled={saving}>{saving?'Enregistrement…':'Enregistrer le solde'}</button></div></form>:<button className="primary-action full-action" onClick={()=>{setBalanceDate(today());setBalanceForm(true)}}><Plus size={15}/> Ajouter un solde</button>}<div className="history-title"><h3><History size={16}/> Historique des soldes</h3><span>{history.length} entrée{history.length>1?'s':''}</span></div>{historyLoading?<div className="empty-state"><div className="loader"/>Chargement de l’historique…</div>:history.length?<div className="history-list">{history.map(b=><div className="history-row" key={b.id}><div><b>{dateFr(b.date_solde)}</b><small>Version {b.version} · {b.origine==='manuel'?'Saisie manuelle':b.origine}</small>{b.commentaire&&<small>{b.commentaire}</small>}</div><strong>{euro(Number(b.solde))}</strong>{b.est_courant&&<span className="current-tag">Courant</span>}</div>)}</div>:<div className="empty-state compact-empty">Aucun solde enregistré.</div>}</div></div>}
+ </div>
 }
-
-function Metric({icon,label,value,foot,tone}:{icon:ReactNode;label:string;value:string;foot:string;tone:string}) {
-  return <article className="metric-card"><div className={`metric-icon ${tone}`}>{icon}</div><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><small>{foot}</small></article>
-}
-
-function SetupScreen() {
-  return <div className="screen-center"><div className="setup-box"><span className="brand"><span className="brand-mark"><Wallet size={21}/></span> comptes<span className="brand-dot">.</span></span><h2>Configuration nécessaire</h2><p>Ajoutez l’URL Supabase et la clé publishable dans le fichier <code>.env</code>, puis relancez l’application.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code></div></div>
-}
-
+function AccountTree({account:a,all,onDetail,onEdit,onArchive,onRestore,onAddChild}:{account:Account;all:Account[];onDetail:(a:Account)=>void;onEdit:(a:Account)=>void;onArchive:(a:Account)=>void;onRestore:(a:Account)=>void;onAddChild:(a?:Account)=>void}){const [expanded,setExpanded]=useState(true);const children=all.filter(x=>x.compte_parent_id===a.id&&(!a.archived_at? !x.archived_at:!!x.archived_at));return <div className="account-tree-node"><div className={`account-row ${a.archived_at?'archived':''}`}><button className="expand-btn" onClick={()=>setExpanded(!expanded)} disabled={!children.length}>{children.length?<ChevronDown size={16} className={expanded?'':'collapsed'}/>:<span className="expand-placeholder"/>}</button><span className="account-type-icon"><Wallet size={18}/></span><div className="account-main"><b>{a.nom}</b><small>{a.type?.nom??'Type inconnu'}{a.libelle?` · ${a.libelle}`:''}</small><div className="owner-chips">{a.owners?.length?a.owners.map(o=><span key={o.id}>{o.nom} · {o.quote_part}%</span>):<span>Non attribué</span>}</div></div><div className="account-balance"><b>{a.balance==null?'—':euro(Number(a.balance))}</b><small>{a.balanceDate?`Au ${dateFr(a.balanceDate)}`:'Pas de solde'}</small></div><div className="account-actions"><button title="Historique et solde" onClick={()=>onDetail(a)}><History size={16}/></button>{<button title="Modifier" onClick={()=>onEdit(a)}><Activity size={16}/></button>}{a.archived_at?<button title="Restaurer" onClick={()=>onRestore(a)}><RotateCcw size={16}/></button>:<>{a.type?.autorise_sous_comptes&&<button title="Ajouter un sous-compte" onClick={()=>onAddChild(a)}><CirclePlus size={16}/></button>}<button title="Archiver" onClick={()=>onArchive(a)}><Archive size={16}/></button></>}</div></div>{expanded&&children.length>0&&<div className="account-children">{children.map(c=><AccountTree key={c.id} account={c} all={all} onDetail={onDetail} onEdit={onEdit} onArchive={onArchive} onRestore={onRestore} onAddChild={onAddChild}/>)}</div>}</div>}
+function AccountRow({a,onDetail}:{a:Account;onDetail:()=>void}){return <button className="dashboard-account-row" onClick={onDetail}><span className="account-type-icon"><Wallet size={17}/></span><span><b>{a.nom}</b><small>{a.type?.nom??'Compte'}</small></span><strong>{a.balance==null?'—':euro(Number(a.balance))}</strong><ChevronRight size={16}/></button>}
+function Metric({icon,label,value,foot,tone}:{icon:ReactNode;label:string;value:string;foot:string;tone:string}){return <article className="metric-card"><div className={`metric-icon ${tone}`}>{icon}</div><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><small>{foot}</small></article>}
+function SetupScreen(){return <div className="screen-center"><div className="setup-box"><span className="brand"><span className="brand-mark"><Wallet size={21}/></span> comptes<span className="brand-dot">.</span></span><h2>Configuration nécessaire</h2><p>Ajoutez l’URL Supabase et la clé publishable dans le fichier <code>.env</code>.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code></div></div>}
 export default App
