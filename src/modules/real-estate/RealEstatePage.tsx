@@ -8,7 +8,7 @@ type Due={pret_id:string;date_echeance:string;montant_mensualite:number;capital_
 type Rent={bien_id:string;montant:number;date_revenu:string;libelle:string}
 type RecurringRent={libelle:string;montant:number;jour:number|null}
 type PropertyAssetValue={compte_id:string;date_valorisation:string;valeur_totale:number}
-const norm=(s:string)=>s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,'')
+const norm=(s:string)=>s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')
 const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
 const noteValue=(s:string|null)=>{const m=s?.match(/valeur(?: totale)? de référence\s+([0-9][0-9 .]*(?:,[0-9]{1,2})?)\s*€/i);return m?Number(m[1].replace(/[ .]/g,'').replace(',','.')):null}
