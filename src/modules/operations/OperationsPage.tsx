@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import type {FormEvent} from 'react'
-import {Plus,Search,RefreshCw,ArrowDownLeft,ArrowUpRight,Repeat} from 'lucide-react'
+import {Plus,Search,RefreshCw,ArrowDownLeft,ArrowUpRight} from 'lucide-react'
 import {supabase} from '../../../supabase'
 import CsvImportPanel from './CsvImportPanel'
 type Account={id:string;nom:string;typeCode?:string}
@@ -12,7 +12,7 @@ const money=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency
 const today=()=>new Date().toISOString().slice(0,10)
 export default function OperationsPage({foyerId,userId,accounts,initialTab='operations'}:{foyerId:string;userId:string;accounts:Account[];initialTab?:'operations'|'recurring'}){
  const [month,setMonth]=useState(today().slice(0,7)),[rows,setRows]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[rules,setRules]=useState<Rule[]>([]),[rec,setRec]=useState<Rec[]>([])
- const [tab,setTab]=useState(initialTab),[uncategorizedOnly,setUncategorizedOnly]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[show,setShow]=useState(false),[importOpen,setImportOpen]=useState(false)
+ const [tab]=useState(initialTab),[uncategorizedOnly,setUncategorizedOnly]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[show,setShow]=useState(false),[importOpen,setImportOpen]=useState(false)
  const [form,setForm]=useState({compte_id:accounts.find(a=>!['bien_immobilier','pret_immobilier'].includes(a.typeCode??''))?.id??'',date:today(),libelle:'',montant:'',categorie_id:''}),[parent,setParent]=useState('')
  const [rf,setRf]=useState({compte_id:'',libelle:'',montant:'',jour:'',mots:''})
  const accountMap=useMemo(()=>new Map(accounts.map(a=>[a.id,a.nom])),[accounts]),parents=cats.filter(c=>!c.categorie_parent_id)
