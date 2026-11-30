@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Plus, RefreshCw, Bitcoin } from 'lucide-react'
+import { Plus, RefreshCw, Bitcoin, ArrowLeft } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
 type Asset = { id: string; nom: string; compte_id: string }
@@ -8,7 +8,7 @@ type Account = { id: string; nom: string; typeCode?: string }
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(n)
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default function DcaBitcoinPanel({ foyerId, userId, accounts }: { foyerId: string; userId: string; accounts: Account[] }) {
+export default function DcaBitcoinPanel({ foyerId, userId, accounts, onBack }: { foyerId: string; userId: string; accounts: Account[]; onBack: () => void }) {
   const [asset, setAsset] = useState<Asset | null>(null)
   const [rows, setRows] = useState<Movement[]>([])
   const [error, setError] = useState('')
@@ -49,7 +49,7 @@ export default function DcaBitcoinPanel({ foyerId, userId, accounts }: { foyerId
     finally { setBusy(false) }
   }
   return <div className="module-page">
-    <div className="page-heading"><div><span className="eyebrow">ACHATS RÉCURRENTS</span><h2>DCA Bitcoin</h2><p className="muted">Historique des achats de BTC, débité du compte Kraken de Pierre.</p></div><button className="primary-action" onClick={() => setOpen(true)} disabled={!asset}><Plus size={16}/> Ajouter un achat</button></div>
+    <div className="page-heading"><div><button className="secondary-action" onClick={onBack}><ArrowLeft size={14}/> Retour aux placements</button><span className="eyebrow">ACHATS RÉCURRENTS</span><h2>DCA Bitcoin</h2><p className="muted">Historique des achats de BTC, débité du compte Kraken de Pierre.</p></div><button className="primary-action" onClick={() => setOpen(true)} disabled={!asset}><Plus size={16}/> Ajouter un achat</button></div>
     {error && <div className="error-box">{error}</div>}
     <section className="metrics-grid"><article className="metric-card"><div className="metric-icon orange"><Bitcoin size={18}/></div><span className="metric-label">BTC acquis</span><strong className="metric-value">{stats.quantity.toFixed(8)} BTC</strong></article><article className="metric-card"><div className="metric-icon blue"><RefreshCw size={18}/></div><span className="metric-label">Capital investi</span><strong className="metric-value">{eur(stats.invested)}</strong></article><article className="metric-card"><div className="metric-icon green"><Bitcoin size={18}/></div><span className="metric-label">Nombre d’achats</span><strong className="metric-value">{rows.length}</strong></article></section>
     <section className="surface"><div className="surface-heading"><div><h3>Historique des achats</h3><p>Les achats sont conservés indépendamment des valorisations de marché.</p></div><button className="icon-btn" onClick={() => void load()} aria-label="Actualiser"><RefreshCw size={16}/></button></div>
