@@ -10,7 +10,7 @@ type Tx={id:string;compte_id:string;categorie_id:string|null;date_operation:stri
 type FixedTx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number}
 type Pointage={id:string;cle:string;montant:number;date:string}
 type FixedOccurrence={key:string;charge:Rec;date:string;payment:{montant:number;date:string;auto:boolean}|null;manual:boolean;late:boolean}
-type Rec={id:string;libelle:string;montant:number;jour:number|null;jour_semaine:number|null;mois:number[]|null;mots_cles:string[];actif:boolean;ignore:boolean;compte_id:string|null}
+type Rec={id:string;source_legacy_id:string|null;libelle:string;montant:number;jour:number|null;jour_semaine:number|null;mois:number[]|null;mots_cles:string[];actif:boolean;ignore:boolean;compte_id:string|null}
 const money=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
 export default function OperationsPage({foyerId,userId,accounts,initialTab='operations'}:{foyerId:string;userId:string;accounts:Account[];initialTab?:'operations'|'recurring'}){
@@ -27,7 +27,7 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  supabase.from('transactions').select('id,compte_id,categorie_id,date_operation,libelle,montant').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
  supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null).order('nom'),
  supabase.from('regles_categorisation').select('id,valeur_recherche,categorie_id,mode_correspondance,priorite,actif').eq('foyer_id',foyerId).eq('actif',true).is('archived_at',null).order('priorite',{ascending:false}),
- supabase.from('charges_recurrentes').select('id,libelle,montant,jour,jour_semaine,mois,mots_cles,actif,ignore,compte_id').eq('foyer_id',foyerId).order('libelle'),
+ supabase.from('charges_recurrentes').select('id,source_legacy_id,libelle,montant,jour,jour_semaine,mois,mots_cles,actif,ignore,compte_id').eq('foyer_id',foyerId).order('libelle'),
  supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',matchStart).lte('date_operation',matchEnd).order('date_operation',{ascending:false}),
  supabase.from('pointages').select('id,cle,montant,date').eq('foyer_id',foyerId).like('cle',month+'|%')
  ])
@@ -41,8 +41,8 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  const dateKey=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
  for(const charge of rec.filter(x=>x.actif&&!x.ignore)){
   if(charge.mois?.length&&!charge.mois.includes(monthNumber))continue
-  if(charge.jour_semaine!==null){let index=0;for(let day=1;day<=days;day++){const d=new Date(year,monthNumber-1,day);if(d.getDay()===charge.jour_semaine){out.push({key:month+'|'+charge.id+'|'+index++,charge,date:dateKey(d)})}}}
-  else if(charge.jour){const d=new Date(year,monthNumber-1,Math.min(charge.jour,days));out.push({key:month+'|'+charge.id+'|0',charge,date:dateKey(d)})}
+  if(charge.jour_semaine!==null){let index=0;for(let day=1;day<=days;day++){const d=new Date(year,monthNumber-1,day);if(d.getDay()===charge.jour_semaine){out.push({key:month+'|'+(charge.source_legacy_id??charge.id)+'|'+index++,charge,date:dateKey(d)})}}}
+  else if(charge.jour){const d=new Date(year,monthNumber-1,Math.min(charge.jour,days));out.push({key:month+'|'+(charge.source_legacy_id??charge.id)+'|0',charge,date:dateKey(d)})}
  }
  const used=new Set<string>()
  return out.sort((a,b)=>a.date.localeCompare(b.date)).map(o=>{
