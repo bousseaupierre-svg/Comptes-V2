@@ -3,7 +3,7 @@ import { RefreshCw, Wallet, Building2, Landmark, Users } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
 type OwnerShare = { id: string; nom: string; quote_part: number }
-type Account = { id: string; nom: string; typeCode?: string; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
+type Account = { id: string; nom: string; typeCode?: string; configuration?: { montant_initial?: number } | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
 type Loan = { id: string; bien_id: string; nom: string; archived_at?: string | null }
@@ -88,7 +88,9 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const accountValue = useCallback((a: Account) => {
     const balance = Number(a.balance) || 0
     const assetTotal = currentAssetByAccount.get(a.id) ?? 0
-    if (a.typeCode === 'compte_crypto' || a.balance == null) return Math.max(balance, assetTotal)
+    if (a.typeCode === 'compte_crypto') return Math.max(balance, assetTotal)
+    if (a.typeCode === 'investissement_prive') return Math.max(balance, assetTotal, Number(a.configuration?.montant_initial) || 0)
+    if (a.balance == null) return assetTotal
     return balance
   }, [currentAssetByAccount])
 
@@ -180,7 +182,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     <section className="surface"><div className="surface-heading"><div><h2>Évolution du patrimoine {view === 'gross' ? 'brut' : 'net'}</h2><p>Historique mensuel des soldes, actifs valorisés et capitaux restant dus.</p></div></div>{history.length > 1 ? <div className="wealth-chart"><svg viewBox="0 0 640 190" role="img" aria-label={'Courbe historique du patrimoine ' + view}><polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={history.map((p, i) => { const vals = history.map(x => view === 'gross' ? x.gross : x.net); const min = Math.min(...vals), max = Math.max(...vals), x = 18 + i * 604 / (history.length - 1), y = 162 - ((view === 'gross' ? p.gross : p.net) - min) / (max - min || 1) * 132; return x + ',' + y }).join(' ')}/></svg><div className="chart-labels"><span>{history[0].month}</span><b>{eur(view === 'gross' ? history[history.length - 1].gross : history[history.length - 1].net)}</b><span>{history[history.length - 1].month}</span></div></div> : <div className="empty-state">Historique insuffisant pour tracer une évolution mensuelle.</div>}</section>
     <section className="surface"><div className="surface-heading"><div><h2>Répartition par propriétaire</h2><p>Quotes-parts des comptes et des biens liés à un compte</p></div></div>
       {busy ? <div className="empty-state">Chargement…</div> : model.owners.length ? model.owners.map((o, i) => <article className="data-card" key={i}><div><b>{o.name}</b><small>Actifs {eur(o.assets)} · Dettes {eur(o.debt)}</small></div><strong>{eur(o.assets - o.debt)}</strong></article>) : <div className="empty-state">Aucune répartition disponible.</div>}
-      <p className="muted">Les positions crypto sont consolidées avec leur solde de compte sans double comptage. Les valorisations de placements déjà incluses dans un solde ne sont pas ajoutées une seconde fois.</p>
+      <p className="muted">Les positions crypto sont consolidées avec leur solde sans double comptage. Les investissements privés sans valorisation récente utilisent leur montant initial enregistré.</p>
     </section>
   </div>
 }
