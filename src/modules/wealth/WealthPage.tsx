@@ -31,7 +31,8 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const [p, v, l, ph] = await Promise.all([
       supabase.from('biens_immobiliers').select('id,nom,compte_id,notes').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
-      supabase.from('prets_immobiliers').select('id,bien_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null)
+      supabase.from('prets_immobiliers').select('id,bien_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null),
+      supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).order('date_valorisation', { ascending: true })
     ])
     for (const r of [p, v, l, ph]) if (r.error) setError(r.error.message)
     const propertyRows = (p.data ?? []) as Property[]
