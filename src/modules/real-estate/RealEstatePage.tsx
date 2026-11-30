@@ -11,7 +11,7 @@ type PropertyAssetValue={compte_id:string;date_valorisation:string;valeur_totale
 const norm=(s:string)=>s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'')
 const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
-const noteAmount=(notes:string|null,label:string)=>{const m=notes?.match(new RegExp(label+'\\\\s+([0-9 .]+(?:,[0-9]{1,2})?)\\\\s*€','i'));return m?Number(m[1].replace(/[ .]/g,'').replace(',','.')):null}
+const noteAmount=(notes:string|null,label:string)=>{const m=notes?.match(new RegExp(label+'\\s+([0-9 .]+(?:,[0-9]{1,2})?)\\s*€','i'));return m?Number(m[1].replace(/[ .]/g,'').replace(',','.')):null}
 const noteValue=(s:string|null)=>{const m=s?.match(/valeur(?: totale)? de référence\s+([0-9][0-9 .]*(?:,[0-9]{1,2})?)\s*€/i);return m?Number(m[1].replace(/[ .]/g,'').replace(',','.')):null}
 export default function RealEstatePage({foyerId,userId}:{foyerId:string;userId:string}){
  const [properties,setProperties]=useState<Property[]>([]),[values,setValues]=useState<Value[]>([]),[propertyAssetValues,setPropertyAssetValues]=useState<PropertyAssetValue[]>([]),[loans,setLoans]=useState<Loan[]>([]),[dues,setDues]=useState<Due[]>([]),[rents,setRents]=useState<Rent[]>([]),[recurringRents,setRecurringRents]=useState<RecurringRent[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[selected,setSelected]=useState<Property|null>(null),[date,setDate]=useState(today()),[amount,setAmount]=useState('')
