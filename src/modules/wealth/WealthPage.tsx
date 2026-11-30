@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw, Wallet, Building2, Landmark, Users } from 'lucide-react'
+import { RefreshCw, Wallet, Building2, Landmark } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
 type OwnerShare = { id: string; nom: string; quote_part: number }
