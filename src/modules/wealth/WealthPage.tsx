@@ -3,7 +3,7 @@ import { RefreshCw, Wallet, Building2, Landmark, Users } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
 type OwnerShare = { id: string; nom: string; quote_part: number }
-type Account = { id: string; nom: string; typeCode?: string; configuration?: { montant_initial?: number } | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
+type Account = { id: string; nom: string; typeCode?: string; configuration?: Record<string, unknown> | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
 type Loan = { id: string; bien_id: string; nom: string; archived_at?: string | null }
