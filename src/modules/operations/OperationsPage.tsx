@@ -48,7 +48,7 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  return out.sort((a,b)=>a.date.localeCompare(b.date)).map(o=>{
   const tolerance=o.charge.jour_semaine!==null?3:7
   const match=fixedTransactions.map(t=>({t,d:Math.abs(new Date(t.date_operation+'T12:00:00').getTime()-new Date(o.date+'T12:00:00').getTime())/86400000}))
-   .filter(x=>!used.has(x.t.id)&&x.d<=tolerance&&(!o.charge.compte_id||x.t.compte_id===o.charge.compte_id)&&(Number(x.t.montant)<0)===(Number(o.charge.montant)<0)&&(o.charge.mots_cles??[]).some(k=>k&&x.t.libelle.toLocaleUpperCase('fr').includes(k.toLocaleUpperCase('fr'))))
+   .filter(x=>!used.has(x.t.id)&&x.t.date_operation.slice(0,7)===month&&x.d<=tolerance&&(!o.charge.compte_id||x.t.compte_id===o.charge.compte_id)&&(Number(x.t.montant)<0)===(Number(o.charge.montant)<0)&&(o.charge.mots_cles??[]).some(k=>k&&x.t.libelle.toLocaleUpperCase('fr').includes(k.toLocaleUpperCase('fr'))))
    .sort((a,b)=>a.d-b.d)[0]
   if(match){used.add(match.t.id);return {...o,payment:{montant:Number(match.t.montant),date:match.t.date_operation,auto:true},manual:false,late:false}}
   const manual=pointages.find(p=>p.cle===o.key)
