@@ -26,7 +26,8 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  if(tx.error)setError(tx.error.message);else setRows((tx.data??[]) as Tx[]);if(ca.error)setError(ca.error.message);else setCats((ca.data??[]) as Category[]);if(ru.error)setError(ru.error.message);else setRules((ru.data??[]) as Rule[]);if(re.error)setError(re.error.message);else setRec((re.data??[]) as Rec[]);setBusy(false)
  },[month,foyerId])
  useEffect(()=>{void load()},[load])
- const filtered=useMemo(()=>rows.filter(r=>(r.libelle+' '+(accountMap.get(r.compte_id)??'')).toLowerCase().includes(query.toLowerCase())&&(!uncategorizedOnly||!r.categorie_id)),[rows,query,accountMap,uncategorizedOnly])\n const uncategorizedCount=rows.filter(r=>!r.categorie_id).length
+ const filtered=useMemo(()=>rows.filter(r=>(r.libelle+' '+(accountMap.get(r.compte_id)??'')).toLowerCase().includes(query.toLowerCase())&&(!uncategorizedOnly||!r.categorie_id)),[rows,query,accountMap,uncategorizedOnly])
+ const uncategorizedCount=rows.filter(r=>!r.categorie_id).length
  const income=filtered.filter(r=>Number(r.montant)>0).reduce((s,r)=>s+Number(r.montant),0),expenses=filtered.filter(r=>Number(r.montant)<0).reduce((s,r)=>s+Number(r.montant),0)
  function matchRule(label:string){const s=label.toLocaleLowerCase('fr');return rules.find(r=>{const v=r.valeur_recherche.toLocaleLowerCase('fr');return r.mode_correspondance==='egal'?s===v:r.mode_correspondance==='commence'?s.startsWith(v):s.includes(v)})}
  async function setCategory(id:string,categorie_id:string|null){if(!supabase)return;const {error}=await supabase.from('transactions').update({categorie_id}).eq('id',id);if(error)setError(error.message);else setRows(old=>old.map(r=>r.id===id?{...r,categorie_id}:r))}
