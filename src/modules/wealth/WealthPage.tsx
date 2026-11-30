@@ -7,7 +7,7 @@ type Account = { id: string; nom: string; typeCode?: string; balance?: number | 
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
 type Loan = { id: string; bien_id: string; nom: string; archived_at?: string | null }
-type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
+type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }\ntype AccountSnapshot = { compte_id: string; date_solde: string; solde: number }\ntype HistoryRow = { month: string; net: number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
 const fallbackValue = (s: string | null) => { const m = s?.match(/valeur(?: totale)? de référence ([0-9 .]+,[0-9]{2})\s*€/i); return m ? Number(m[1].replace(/\s/g, '').replace(/\./g, '').replace(',', '.')) : null }
@@ -16,33 +16,33 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const [properties, setProperties] = useState<Property[]>([])
   const [values, setValues] = useState<Value[]>([])
   const [loans, setLoans] = useState<Loan[]>([])
-  const [dues, setDues] = useState<Due[]>([])
+  const [dues, setDues] = useState<Due[]>([])\n  const [accountHistory, setAccountHistory] = useState<AccountSnapshot[]>([])\n  const [propertyHistory, setPropertyHistory] = useState<Value[]>([])\n  const [loanHistory, setLoanHistory] = useState<Due[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
     if (!supabase) return
     setBusy(true); setError('')
-    const [p, v, l] = await Promise.all([
+    const [p, v, l, ph] = await Promise.all([
       supabase.from('biens_immobiliers').select('id,nom,compte_id,notes').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('prets_immobiliers').select('id,bien_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null)
     ])
-    for (const r of [p, v, l]) if (r.error) setError(r.error.message)
+    for (const r of [p, v, l, ph]) if (r.error) setError(r.error.message)
     const propertyRows = (p.data ?? []) as Property[]
     const loanRows = (l.data ?? []) as Loan[]
-    setProperties(propertyRows); setValues((v.data ?? []) as Value[]); setLoans(loanRows)
+    setProperties(propertyRows); setValues((v.data ?? []) as Value[]); setPropertyHistory((ph.data ?? []) as Value[]); setLoans(loanRows)\n    const accountIds = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier','pret_immobilier'].includes(a.typeCode ?? '')).map(a => a.id)\n    if (accountIds.length) { const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true }); if (sh.error) setError(sh.error.message); setAccountHistory((sh.data ?? []) as AccountSnapshot[]) } else setAccountHistory([])
     if (loanRows.length) {
       const d = await supabase.from('echeances_prets').select('pret_id,date_echeance,capital_restant_du').eq('foyer_id', foyerId).in('pret_id', loanRows.map(x => x.id)).order('date_echeance', { ascending: false })
       if (d.error) setError(d.error.message)
-      setDues((d.data ?? []) as Due[])
-    } else setDues([])
+      setDues((d.data ?? []) as Due[]); setLoanHistory((d.data ?? []) as Due[])
+    } else { setDues([]); setLoanHistory([]) }
     setBusy(false)
-  }, [foyerId])
+  }, [foyerId, accounts])
 
   useEffect(() => { void load() }, [load])
 
-  const model = useMemo(() => {
+  const history = useMemo<HistoryRow[]>(() => {\n    const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier','pret_immobilier'].includes(a.typeCode ?? ''))\n    const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...loanHistory.map(x => x.date_echeance)].sort()\n    if (!dates.length) return []\n    const first = new Date(dates[0] + 'T12:00:00'); first.setDate(1)\n    const now = new Date(); now.setDate(1)\n    const months: string[] = []; const cursor = new Date(first)\n    while (cursor <= now && months.length < 120) { months.push(cursor.toISOString().slice(0,7)); cursor.setMonth(cursor.getMonth()+1) }\n    const latestBefore = (items: any[], key: string, dateKey: string, id: string, end: string) => items.filter(x => x[key] === id && x[dateKey] <= end).sort((a,b) => b[dateKey].localeCompare(a[dateKey]))[0]\n    return months.map(month => { const end = month + '-31'; const financial = activeAccounts.reduce((sum,a) => { const s = latestBefore(accountHistory,'compte_id','date_solde',a.id,end); return sum + (s ? Number(s.solde)||0 : 0) },0); const realEstate = properties.reduce((sum,p) => { const v = latestBefore(propertyHistory,'bien_id','date_valorisation',p.id,end); return sum + (v ? Number(v.valeur)||0 : 0) },0); const debt = loans.reduce((sum,l) => { const d = latestBefore(loanHistory,'pret_id','date_echeance',l.id,end); return sum + Math.max(0,Number(d?.capital_restant_du)||0) },0); return { month, net: financial + realEstate - debt } })\n  }, [accounts, accountHistory, propertyHistory, loanHistory, properties, loans])\n\n  const model = useMemo(() => {
     const latestValues = new Map<string, Value>()
     for (const v of values) if (!latestValues.has(v.bien_id)) latestValues.set(v.bien_id, v)
     const latestDues = new Map<string, Due>()
@@ -87,6 +87,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       <article className="metric-card"><div className="metric-icon orange"><Landmark size={18}/></div><span className="metric-label">Capital restant dû</span><strong className="metric-value">− {eur(model.debtTotal)}</strong><small>{model.loanCount} prêt(s), dernière échéance connue</small></article>
       <article className="metric-card"><div className="metric-icon green"><Users size={18}/></div><span className="metric-label">Patrimoine net</span><strong className="metric-value">{eur(model.net)}</strong><small>Vision actuelle du foyer</small></article>
     </section>
+    <section className="surface"><div className="surface-heading"><div><h2>Évolution du patrimoine net</h2><p>Historique mensuel à partir des soldes et valorisations conservés.</p></div></div>{history.length>1 ? <div className="wealth-chart"><svg viewBox="0 0 640 190" role="img" aria-label="Courbe historique du patrimoine net"><polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={history.map((p,i)=>{const min=Math.min(...history.map(x=>x.net)),max=Math.max(...history.map(x=>x.net)),x=18+i*604/(history.length-1),y=162-(p.net-min)/(max-min||1)*132;return x+','+y}).join(' ')}/></svg><div className="chart-labels"><span>{history[0].month}</span><b>{eur(history[history.length-1].net)}</b><span>{history[history.length-1].month}</span></div></div> : <div className="empty-state">Historique insuffisant pour tracer une évolution mensuelle.</div>}</section>
     <section className="surface"><div className="surface-heading"><div><h2>Répartition par propriétaire</h2><p>Quotes-parts des comptes et des biens liés à un compte</p></div></div>
       {busy ? <div className="empty-state">Chargement…</div> : model.owners.length ? model.owners.map((o, i) => <article className="data-card" key={i}><div><b>{o.name}</b><small>Actifs {eur(o.assets)} · Dettes {eur(o.debt)}</small></div><strong>{eur(o.assets - o.debt)}</strong></article>) : <div className="empty-state">Aucune répartition disponible.</div>}
       <p className="muted">Les biens sans compte associé et les actifs sans propriétaire attribué sont présentés séparément. Les valorisations de placements ne sont pas ajoutées une seconde fois aux soldes des comptes.</p>
