@@ -17,7 +17,7 @@ function parseCsv(text: string) {
  const find=(patterns:RegExp[])=>headers.findIndex(h=>patterns.some(p=>p.test(h)))
  const di=find([/^date/,/date.*operation/,/operation.*date/]),li=find([/libelle/,/description/,/intitule/,/label/]),ai=find([/^montant/,/^amount/,/debit/,/credit/])
  if(di<0||li<0||ai<0)throw new Error('Colonnes non reconnues. Le CSV doit contenir Date, Libellé et Montant.')
- return rows.slice(1).map((r,i)=>({date:dateValue(r[di]??''),label:(r[li]??'').trim(),amount:amountValue(r[ai]??''),raw:Object.fromEntries(headers.map((h,j)=>[h,r[j]??'']))})).filter(x=>x.date&&x.label&&Number.isFinite(x.amount)&&x.amount!==0)
+ return rows.slice(1).map(r=>({date:dateValue(r[di]??''),label:(r[li]??'').trim(),amount:amountValue(r[ai]??''),raw:Object.fromEntries(headers.map((h,j)=>[h,r[j]??'']))})).filter(x=>x.date&&x.label&&Number.isFinite(x.amount)&&x.amount!==0)
 }
 export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImported}:{foyerId:string;userId:string;accounts:Account[];onClose:()=>void;onImported:()=>void}) {
  const [account,setAccount]=useState(accounts[0]?.id??''),[file,setFile]=useState<File|null>(null),[rows,setRows]=useState<Parsed[]>([]),[importId,setImportId]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[stage,setStage]=useState<'select'|'preview'|'done'>('select')
