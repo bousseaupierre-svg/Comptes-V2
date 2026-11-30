@@ -11,7 +11,7 @@ const money=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency
 const today=()=>new Date().toISOString().slice(0,10)
 export default function OperationsPage({foyerId,userId,accounts}:{foyerId:string;userId:string;accounts:Account[]}){
  const [month,setMonth]=useState(today().slice(0,7)),[rows,setRows]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[rules,setRules]=useState<Rule[]>([]),[rec,setRec]=useState<Rec[]>([])
- const [tab,setTab]=useState('operations'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[show,setShow]=useState(false),[editing,setEditing]=useState<string|null>(null)
+ const [tab,setTab]=useState('operations'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[show,setShow]=useState(false)
  const [form,setForm]=useState({compte_id:accounts.find(a=>!['bien_immobilier','pret_immobilier'].includes(a.typeCode??''))?.id??'',date:today(),libelle:'',montant:'',categorie_id:''}),[parent,setParent]=useState('')
  const [rf,setRf]=useState({compte_id:'',libelle:'',montant:'',jour:'',mots:''})
  const accountMap=useMemo(()=>new Map(accounts.map(a=>[a.id,a.nom])),[accounts]),parents=cats.filter(c=>!c.categorie_parent_id)
