@@ -6,7 +6,7 @@ type OwnerShare = { id: string; nom: string; quote_part: number }
 type Account = { id: string; nom: string; typeCode?: string; configuration?: Record<string, unknown> | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
-type Loan = { id: string; bien_id: string; nom: string; archived_at?: string | null }
+type Loan = { id: string; bien_id: string; nom: string; archived_at?: string | null; crd_note?: number }
 type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
 type AccountSnapshot = { compte_id: string; date_solde: string; solde: number }
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
@@ -15,6 +15,7 @@ type HistoryRow = { month: string; gross: number; net: number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
 const today = () => new Date().toISOString().slice(0, 10)
+const noteDebt = (s: string | null) => { const m = s?.match(/CRD source\\s+([0-9 .]+)\\s*€/i); return m ? Number(m[1].replace(/[ .]/g, '')) : null }
 const fallbackValue = (s: string | null) => { const m = s?.match(/valeur(?: totale)? de référence\s+([0-9][0-9 .]*(?:,[0-9]{1,2})?)\s*€/i); return m ? Number(m[1].replace(/[ .]/g, '').replace(',', '.')) : null }
 
 export default function WealthPage({ foyerId, accounts }: { foyerId: string; accounts: Account[] }) {
@@ -44,7 +45,9 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     ])
     for (const r of [p, v, l, ph, a]) if (r.error) setError(r.error.message)
     const propertyRows = (p.data ?? []) as Property[]
-    const loanRows = (l.data ?? []) as Loan[]
+    const realLoanRows = (l.data ?? []) as Loan[]
+    const noteLoans: Loan[] = propertyRows.filter(property => !realLoanRows.some(loan => loan.bien_id === property.id)).flatMap(property => { const crd = noteDebt(property.notes); return crd === null ? [] : [{ id: 'fiche-' + property.id, bien_id: property.id, nom: 'Financement (fiche du bien)', crd_note: crd }] })
+    const loanRows = [...realLoanRows, ...noteLoans]
     const assetRows = (a.data ?? []) as Asset[]
     setProperties(propertyRows); setValues((v.data ?? []) as Value[]); setPropertyHistory((ph.data ?? []) as Value[]); setLoans(loanRows); setAssets(assetRows)
     const financialAccounts = accounts.filter(x => !x.archived_at && !x.compte_parent_id && !['bien_immobilier', 'pret_immobilier'].includes(x.typeCode ?? ''))
@@ -65,8 +68,8 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       setAssetValues((current.data ?? []) as AssetValue[])
       setAssetHistory((history.data ?? []) as AssetValue[])
     } else { setAssetValues([]); setAssetHistory([]) }
-    if (loanRows.length) {
-      const d = await supabase.from('echeances_prets').select('pret_id,date_echeance,capital_restant_du').eq('foyer_id', foyerId).in('pret_id', loanRows.map(x => x.id)).lte('date_echeance', today()).order('date_echeance', { ascending: false })
+    if (realLoanRows.length) {
+      const d = await supabase.from('echeances_prets').select('pret_id,date_echeance,capital_restant_du').eq('foyer_id', foyerId).in('pret_id', realLoanRows.map(x => x.id)).lte('date_echeance', today()).order('date_echeance', { ascending: false })
       if (d.error) setError(d.error.message)
       setDues((d.data ?? []) as Due[]); setLoanHistory((d.data ?? []) as Due[])
     } else { setDues([]); setLoanHistory([]) }
@@ -120,9 +123,11 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         const linkedValue = linkedAsset ? latestBefore(assetHistory, 'actif_id', 'date_valorisation', linkedAsset.id, end) : null
         return sum + (Number(dedicated?.valeur ?? linkedValue?.valeur_totale) || 0)
       }, 0)
+      const currentMonth = today().slice(0, 7)
       const debt = loans.reduce((sum, loan) => {
         const d = latestBefore(loanHistory, 'pret_id', 'date_echeance', loan.id, end)
-        return sum + Math.max(0, Number(d?.capital_restant_du) || 0)
+        const balance = d ? Number(d.capital_restant_du) || 0 : (month === currentMonth ? Number(loan.crd_note) || 0 : 0)
+        return sum + Math.max(0, balance)
       }, 0)
       const gross = financial + realEstate
       return { month, gross, net: gross - debt }
@@ -141,7 +146,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       return { property: p, value: Number(latestValues.get(p.id)?.valeur ?? linked ?? fallbackValue(p.notes) ?? 0) }
     })
     const realEstateTotal = propertyValues.reduce((s, p) => s + p.value, 0)
-    const debtRows = loans.map(l => ({ loan: l, balance: Math.max(0, Number(latestDues.get(l.id)?.capital_restant_du) || 0) }))
+    const debtRows = loans.map(l => ({ loan: l, balance: Math.max(0, Number(latestDues.get(l.id)?.capital_restant_du ?? l.crd_note) || 0) }))
     const debtTotal = debtRows.reduce((s, d) => s + d.balance, 0)
     const owners = new Map<string, { name: string; assets: number; debt: number }>()
     const add = (shares: OwnerShare[] | undefined, amount: number, kind: 'assets' | 'debt') => {
