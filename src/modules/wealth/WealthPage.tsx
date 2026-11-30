@@ -15,7 +15,7 @@ type HistoryRow = { month: string; gross: number; net: number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
 const today = () => new Date().toISOString().slice(0, 10)
-const noteDebt = (s: string | null) => { const m = s?.match(/CRD source\\s+([0-9 .]+)\\s*€/i); return m ? Number(m[1].replace(/[ .]/g, '')) : null }
+const noteDebt = (s: string | null) => { const m = s?.match(/CRD source\s+([0-9 .]+)\s*€/i); return m ? Number(m[1].replace(/[ .]/g, '')) : null }
 const fallbackValue = (s: string | null) => { const m = s?.match(/valeur(?: totale)? de référence\s+([0-9][0-9 .]*(?:,[0-9]{1,2})?)\s*€/i); return m ? Number(m[1].replace(/[ .]/g, '').replace(',', '.')) : null }
 
 export default function WealthPage({ foyerId, accounts }: { foyerId: string; accounts: Account[] }) {
