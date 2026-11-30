@@ -15,7 +15,7 @@ import { MODULES } from './src/app/module-registry'
 type Household = { id:string; nom:string; devise:string }
 type AccountType = { id:string; code:string; nom:string; description:string|null; regle_valorisation:string|null; autorise_sous_comptes:boolean; modules:string[] }
 type Owner = { id:string; code:string; nom:string }
-type Account = { id:string; nom:string; libelle:string|null; type_compte_id:string; compte_parent_id:string|null; est_actif:boolean; archived_at:string|null; date_ouverture:string|null; type?:AccountType; owners?:{id:string;nom:string;code:string;quote_part:number}[]; balance?:number|null; balanceDate?:string|null; children?:Account[] }
+type Account = { id:string; nom:string; libelle:string|null; type_compte_id:string; compte_parent_id:string|null; est_actif:boolean; archived_at:string|null; date_ouverture:string|null; configuration?:Record<string,unknown>|null; type?:AccountType; owners?:{id:string;nom:string;code:string;quote_part:number}[]; balance?:number|null; balanceDate?:string|null; children?:Account[] }
 type Balance = { id:string; date_solde:string; solde:number; version:number; est_courant:boolean; origine:string; commentaire:string|null; created_at:string }
 type FixedCharge = {id:string;montant:number;jour:number|null;jour_semaine:number|null;mois:number[]|null;actif:boolean;ignore:boolean;variable:boolean}
 const euro=(v:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:2}).format(v)
@@ -35,7 +35,7 @@ function App(){
    supabase.from('foyers').select('id,nom,devise').eq('id',m.foyer_id).single(),
    supabase.from('types_comptes').select('id,code,nom,description,regle_valorisation,autorise_sous_comptes,modules').eq('foyer_id',m.foyer_id).eq('actif',true).order('nom'),
    supabase.from('proprietaires').select('id,code,nom').eq('foyer_id',m.foyer_id).is('archived_at',null).order('nom'),
-   supabase.from('comptes').select('id,nom,libelle,type_compte_id,compte_parent_id,est_actif,archived_at,date_ouverture').eq('foyer_id',m.foyer_id).order('nom')
+   supabase.from('comptes').select('id,nom,libelle,type_compte_id,compte_parent_id,est_actif,archived_at,date_ouverture,configuration').eq('foyer_id',m.foyer_id).order('nom')
   ]);for(const e of [he,te,oe,ae])if(e)throw e;setHousehold(h);setRole(m.role);setTypes(t??[]);setOwners(o??[])
   const ids=(a??[]).map((x:any)=>x.id);let ownerRows:any[]=[];let balanceRows:any[]=[]
   if(ids.length){const [or,br]=await Promise.all([supabase.from('comptes_proprietaires').select('compte_id,proprietaire_id,quote_part,proprietaires(id,nom,code)').in('compte_id',ids),supabase.from('soldes_comptes').select('compte_id,solde,date_solde').in('compte_id',ids).eq('est_courant',true)]);if(or.error)throw or.error;if(br.error)throw br.error;ownerRows=or.data??[];balanceRows=br.data??[]}
