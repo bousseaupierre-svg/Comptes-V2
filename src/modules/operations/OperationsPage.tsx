@@ -7,11 +7,14 @@ type Account={id:string;nom:string;typeCode?:string}
 type Category={id:string;nom:string;categorie_parent_id:string|null;type:string}
 type Rule={id:string;valeur_recherche:string;categorie_id:string;mode_correspondance:string;priorite:number;actif:boolean}
 type Tx={id:string;compte_id:string;categorie_id:string|null;date_operation:string;libelle:string;montant:number}
+type FixedTx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number}
+type Pointage={id:string;cle:string;montant:number;date:string}
+type FixedOccurrence={key:string;charge:Rec;date:string;payment:{montant:number;date:string;auto:boolean}|null;manual:boolean;late:boolean}
 type Rec={id:string;libelle:string;montant:number;jour:number|null;jour_semaine:number|null;mois:number[]|null;mots_cles:string[];actif:boolean;ignore:boolean;compte_id:string|null}
 const money=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
 export default function OperationsPage({foyerId,userId,accounts,initialTab='operations'}:{foyerId:string;userId:string;accounts:Account[];initialTab?:'operations'|'recurring'}){
- const [month,setMonth]=useState(today().slice(0,7)),[rows,setRows]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[rules,setRules]=useState<Rule[]>([]),[rec,setRec]=useState<Rec[]>([])
+ const [month,setMonth]=useState(today().slice(0,7)),[rows,setRows]=useState<Tx[]>([]),[fixedTransactions,setFixedTransactions]=useState<FixedTx[]>([]),[pointages,setPointages]=useState<Pointage[]>([]),[cats,setCats]=useState<Category[]>([]),[rules,setRules]=useState<Rule[]>([]),[rec,setRec]=useState<Rec[]>([])
  const [tab]=useState(initialTab),[uncategorizedOnly,setUncategorizedOnly]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[show,setShow]=useState(false),[importOpen,setImportOpen]=useState(false)
  const [form,setForm]=useState({compte_id:accounts.find(a=>!['bien_immobilier','pret_immobilier'].includes(a.typeCode??''))?.id??'',date:today(),libelle:'',montant:'',categorie_id:''}),[parent,setParent]=useState('')
  const [rf,setRf]=useState({compte_id:'',libelle:'',montant:'',jour:'',mots:'',frequency:'monthly',month:String(new Date().getMonth()+1),weekday:String(new Date().getDay())}),[editingRecId,setEditingRecId]=useState<string|null>(null)
@@ -19,17 +22,44 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  const accountMap=useMemo(()=>new Map(accounts.map(a=>[a.id,a.nom])),[accounts]),parents=cats.filter(c=>!c.categorie_parent_id)
  const children=(id:string)=>cats.filter(c=>c.categorie_parent_id===id)
  const selected=cats.find(c=>c.id===form.categorie_id),sub=selected?.categorie_parent_id?selected.id:''
- const load=useCallback(async()=>{if(!supabase)return;setBusy(true);setError('');const start=month+'-01',end=new Date(Number(month.slice(0,4)),Number(month.slice(5,7)),0).toISOString().slice(0,10)
- const [tx,ca,ru,re]=await Promise.all([
+ const load=useCallback(async()=>{if(!supabase)return;setBusy(true);setError('');const year=Number(month.slice(0,4)),monthNumber=Number(month.slice(5,7)),start=month+'-01',end=new Date(year,monthNumber,0).toISOString().slice(0,10),matchStart=new Date(year,monthNumber-1,1-7).toISOString().slice(0,10),matchEnd=new Date(year,monthNumber,7).toISOString().slice(0,10)
+ const [tx,ca,ru,re,ft,pt]=await Promise.all([
  supabase.from('transactions').select('id,compte_id,categorie_id,date_operation,libelle,montant').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
  supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null).order('nom'),
  supabase.from('regles_categorisation').select('id,valeur_recherche,categorie_id,mode_correspondance,priorite,actif').eq('foyer_id',foyerId).eq('actif',true).is('archived_at',null).order('priorite',{ascending:false}),
- supabase.from('charges_recurrentes').select('id,libelle,montant,jour,jour_semaine,mois,mots_cles,actif,ignore,compte_id').eq('foyer_id',foyerId).order('libelle')])
- if(tx.error)setError(tx.error.message);else setRows((tx.data??[]) as Tx[]);if(ca.error)setError(ca.error.message);else setCats((ca.data??[]) as Category[]);if(ru.error)setError(ru.error.message);else setRules((ru.data??[]) as Rule[]);if(re.error)setError(re.error.message);else setRec((re.data??[]) as Rec[]);setBusy(false)
+ supabase.from('charges_recurrentes').select('id,libelle,montant,jour,jour_semaine,mois,mots_cles,actif,ignore,compte_id').eq('foyer_id',foyerId).order('libelle'),
+ supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',matchStart).lte('date_operation',matchEnd).order('date_operation',{ascending:false}),
+ supabase.from('pointages').select('id,cle,montant,date').eq('foyer_id',foyerId).like('cle',month+'|%')
+ ])
+ if(tx.error)setError(tx.error.message);else setRows((tx.data??[]) as Tx[]);if(ca.error)setError(ca.error.message);else setCats((ca.data??[]) as Category[]);if(ru.error)setError(ru.error.message);else setRules((ru.data??[]) as Rule[]);if(re.error)setError(re.error.message);else setRec((re.data??[]) as Rec[]);if(ft.error)setError(ft.error.message);else setFixedTransactions((ft.data??[]) as FixedTx[]);if(pt.error)setError(pt.error.message);else setPointages((pt.data??[]) as Pointage[]);setBusy(false)
  },[month,foyerId])
  useEffect(()=>{void load()},[load])
  const filtered=useMemo(()=>rows.filter(r=>(r.libelle+' '+(accountMap.get(r.compte_id)??'')).toLowerCase().includes(query.toLowerCase())&&(!uncategorizedOnly||!r.categorie_id)),[rows,query,accountMap,uncategorizedOnly])
  const uncategorizedCount=rows.filter(r=>!r.categorie_id).length
+ const fixedOccurrences=useMemo<FixedOccurrence[]>(()=>{
+ const year=Number(month.slice(0,4)),monthNumber=Number(month.slice(5,7)),days=new Date(year,monthNumber,0).getDate(),out:{key:string;charge:Rec;date:string}[]=[]
+ const dateKey=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+ for(const charge of rec.filter(x=>x.actif&&!x.ignore)){
+  if(charge.mois?.length&&!charge.mois.includes(monthNumber))continue
+  if(charge.jour_semaine!==null){let index=0;for(let day=1;day<=days;day++){const d=new Date(year,monthNumber-1,day);if(d.getDay()===charge.jour_semaine){out.push({key:month+'|'+charge.id+'|'+index++,charge,date:dateKey(d)})}}}
+  else if(charge.jour){const d=new Date(year,monthNumber-1,Math.min(charge.jour,days));out.push({key:month+'|'+charge.id+'|0',charge,date:dateKey(d)})}
+ }
+ const used=new Set<string>()
+ return out.sort((a,b)=>a.date.localeCompare(b.date)).map(o=>{
+  const tolerance=o.charge.jour_semaine!==null?3:7
+  const match=fixedTransactions.map(t=>({t,d:Math.abs(new Date(t.date_operation+'T12:00:00').getTime()-new Date(o.date+'T12:00:00').getTime())/86400000}))
+   .filter(x=>!used.has(x.t.id)&&x.d<=tolerance&&(!o.charge.compte_id||x.t.compte_id===o.charge.compte_id)&&(Number(x.t.montant)<0)===(Number(o.charge.montant)<0)&&(o.charge.mots_cles??[]).some(k=>k&&x.t.libelle.toLocaleUpperCase('fr').includes(k.toLocaleUpperCase('fr'))))
+   .sort((a,b)=>a.d-b.d)[0]
+  if(match){used.add(match.t.id);return {...o,payment:{montant:Number(match.t.montant),date:match.t.date_operation,auto:true},manual:false,late:false}}
+  const manual=pointages.find(p=>p.cle===o.key)
+  if(manual)return {...o,payment:{montant:Number(manual.montant),date:manual.date,auto:false},manual:true,late:false}
+  return {...o,payment:null,manual:false,late:o.date<today()}
+ })
+},[rec,fixedTransactions,pointages,month])
+const fixedSummary=useMemo(()=>{const expenses=fixedOccurrences.filter(o=>Number(o.charge.montant)<0),due=expenses.reduce((s,o)=>s+Math.abs(Number(o.charge.montant)),0),paid=expenses.filter(o=>o.payment).reduce((s,o)=>s+Math.abs(Number(o.payment?.montant)||0),0),late=expenses.filter(o=>o.late).reduce((s,o)=>s+Math.abs(Number(o.charge.montant)),0),incomeExpected=fixedOccurrences.filter(o=>Number(o.charge.montant)>0).reduce((s,o)=>s+Number(o.charge.montant),0);return {due,paid,remaining:Math.max(0,due-paid),late,incomeExpected}},[fixedOccurrences])
+function changeFixedMonth(delta:number){const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+delta,1);setMonth(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
+async function togglePointage(o:FixedOccurrence){if(!supabase||o.payment?.auto)return;setBusy(true);setError('');const result=o.manual?await supabase.from('pointages').delete().eq('foyer_id',foyerId).eq('cle',o.key):await supabase.from('pointages').insert({foyer_id:foyerId,cle:o.key,montant:o.charge.montant,date:o.date});if(result.error)setError(result.error.message);else await load();setBusy(false)}
+
  const income=filtered.filter(r=>Number(r.montant)>0).reduce((s,r)=>s+Number(r.montant),0),expenses=filtered.filter(r=>Number(r.montant)<0).reduce((s,r)=>s+Number(r.montant),0)
  function matchRule(label:string){const s=label.toLocaleLowerCase('fr');return rules.find(r=>{const v=r.valeur_recherche.toLocaleLowerCase('fr');return r.mode_correspondance==='egal'?s===v:r.mode_correspondance==='commence'?s.startsWith(v):s.includes(v)})}
  async function setCategory(id:string,categorie_id:string|null){if(!supabase)return;const {error}=await supabase.from('transactions').update({categorie_id}).eq('id',id);if(error)setError(error.message);else setRows(old=>old.map(r=>r.id===id?{...r,categorie_id}:r))}
