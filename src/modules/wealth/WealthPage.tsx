@@ -7,7 +7,9 @@ type Account = { id: string; nom: string; typeCode?: string; balance?: number | 
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
 type Loan = { id: string; bien_id: string; nom: string; archived_at?: string | null }
-type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }\ntype AccountSnapshot = { compte_id: string; date_solde: string; solde: number }\ntype HistoryRow = { month: string; net: number }
+type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
+type AccountSnapshot = { compte_id: string; date_solde: string; solde: number }
+type HistoryRow = { month: string; net: number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
 const fallbackValue = (s: string | null) => { const m = s?.match(/valeur(?: totale)? de référence ([0-9 .]+,[0-9]{2})\s*€/i); return m ? Number(m[1].replace(/\s/g, '').replace(/\./g, '').replace(',', '.')) : null }
@@ -16,7 +18,10 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const [properties, setProperties] = useState<Property[]>([])
   const [values, setValues] = useState<Value[]>([])
   const [loans, setLoans] = useState<Loan[]>([])
-  const [dues, setDues] = useState<Due[]>([])\n  const [accountHistory, setAccountHistory] = useState<AccountSnapshot[]>([])\n  const [propertyHistory, setPropertyHistory] = useState<Value[]>([])\n  const [loanHistory, setLoanHistory] = useState<Due[]>([])
+  const [dues, setDues] = useState<Due[]>([])
+  const [accountHistory, setAccountHistory] = useState<AccountSnapshot[]>([])
+  const [propertyHistory, setPropertyHistory] = useState<Value[]>([])
+  const [loanHistory, setLoanHistory] = useState<Due[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -31,7 +36,9 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     for (const r of [p, v, l, ph]) if (r.error) setError(r.error.message)
     const propertyRows = (p.data ?? []) as Property[]
     const loanRows = (l.data ?? []) as Loan[]
-    setProperties(propertyRows); setValues((v.data ?? []) as Value[]); setPropertyHistory((ph.data ?? []) as Value[]); setLoans(loanRows)\n    const accountIds = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier','pret_immobilier'].includes(a.typeCode ?? '')).map(a => a.id)\n    if (accountIds.length) { const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true }); if (sh.error) setError(sh.error.message); setAccountHistory((sh.data ?? []) as AccountSnapshot[]) } else setAccountHistory([])
+    setProperties(propertyRows); setValues((v.data ?? []) as Value[]); setPropertyHistory((ph.data ?? []) as Value[]); setLoans(loanRows)
+    const accountIds = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier','pret_immobilier'].includes(a.typeCode ?? '')).map(a => a.id)
+    if (accountIds.length) { const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true }); if (sh.error) setError(sh.error.message); setAccountHistory((sh.data ?? []) as AccountSnapshot[]) } else setAccountHistory([])
     if (loanRows.length) {
       const d = await supabase.from('echeances_prets').select('pret_id,date_echeance,capital_restant_du').eq('foyer_id', foyerId).in('pret_id', loanRows.map(x => x.id)).order('date_echeance', { ascending: false })
       if (d.error) setError(d.error.message)
@@ -42,7 +49,19 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
 
   useEffect(() => { void load() }, [load])
 
-  const history = useMemo<HistoryRow[]>(() => {\n    const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier','pret_immobilier'].includes(a.typeCode ?? ''))\n    const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...loanHistory.map(x => x.date_echeance)].sort()\n    if (!dates.length) return []\n    const first = new Date(dates[0] + 'T12:00:00'); first.setDate(1)\n    const now = new Date(); now.setDate(1)\n    const months: string[] = []; const cursor = new Date(first)\n    while (cursor <= now && months.length < 120) { months.push(cursor.toISOString().slice(0,7)); cursor.setMonth(cursor.getMonth()+1) }\n    const latestBefore = (items: any[], key: string, dateKey: string, id: string, end: string) => items.filter(x => x[key] === id && x[dateKey] <= end).sort((a,b) => b[dateKey].localeCompare(a[dateKey]))[0]\n    return months.map(month => { const end = month + '-31'; const financial = activeAccounts.reduce((sum,a) => { const s = latestBefore(accountHistory,'compte_id','date_solde',a.id,end); return sum + (s ? Number(s.solde)||0 : 0) },0); const realEstate = properties.reduce((sum,p) => { const v = latestBefore(propertyHistory,'bien_id','date_valorisation',p.id,end); return sum + (v ? Number(v.valeur)||0 : 0) },0); const debt = loans.reduce((sum,l) => { const d = latestBefore(loanHistory,'pret_id','date_echeance',l.id,end); return sum + Math.max(0,Number(d?.capital_restant_du)||0) },0); return { month, net: financial + realEstate - debt } })\n  }, [accounts, accountHistory, propertyHistory, loanHistory, properties, loans])\n\n  const model = useMemo(() => {
+  const history = useMemo<HistoryRow[]>(() => {
+    const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier','pret_immobilier'].includes(a.typeCode ?? ''))
+    const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...loanHistory.map(x => x.date_echeance)].sort()
+    if (!dates.length) return []
+    const first = new Date(dates[0] + 'T12:00:00'); first.setDate(1)
+    const now = new Date(); now.setDate(1)
+    const months: string[] = []; const cursor = new Date(first)
+    while (cursor <= now && months.length < 120) { months.push(cursor.toISOString().slice(0,7)); cursor.setMonth(cursor.getMonth()+1) }
+    const latestBefore = (items: any[], key: string, dateKey: string, id: string, end: string) => items.filter(x => x[key] === id && x[dateKey] <= end).sort((a,b) => b[dateKey].localeCompare(a[dateKey]))[0]
+    return months.map(month => { const end = month + '-31'; const financial = activeAccounts.reduce((sum,a) => { const s = latestBefore(accountHistory,'compte_id','date_solde',a.id,end); return sum + (s ? Number(s.solde)||0 : 0) },0); const realEstate = properties.reduce((sum,p) => { const v = latestBefore(propertyHistory,'bien_id','date_valorisation',p.id,end); return sum + (v ? Number(v.valeur)||0 : 0) },0); const debt = loans.reduce((sum,l) => { const d = latestBefore(loanHistory,'pret_id','date_echeance',l.id,end); return sum + Math.max(0,Number(d?.capital_restant_du)||0) },0); return { month, net: financial + realEstate - debt } })
+  }, [accounts, accountHistory, propertyHistory, loanHistory, properties, loans])
+
+  const model = useMemo(() => {
     const latestValues = new Map<string, Value>()
     for (const v of values) if (!latestValues.has(v.bien_id)) latestValues.set(v.bien_id, v)
     const latestDues = new Map<string, Due>()
