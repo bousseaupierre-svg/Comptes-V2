@@ -115,7 +115,9 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
           const v = latestBefore(assetHistory, 'actif_id', 'date_valorisation', asset.id, end)
           return s + (Number(v?.valeur_totale) || 0)
         }, 0)
-        return sum + (account.typeCode === 'compte_crypto' || !snapshot ? Math.max(balance, positions) : balance)
+        const currentMonth = today().slice(0, 7)
+        const initialInvestment = month === currentMonth && account.typeCode === 'investissement_prive' ? Number(account.configuration?.montant_initial) || 0 : 0
+        return sum + (account.typeCode === 'compte_crypto' || account.typeCode === 'investissement_prive' && month === currentMonth || !snapshot ? Math.max(balance, positions, initialInvestment) : balance)
       }, 0)
       const realEstate = properties.reduce((sum, property) => {
         const dedicated = latestBefore(propertyHistory, 'bien_id', 'date_valorisation', property.id, end)
