@@ -8,5 +8,5 @@ export const MODULES: ModuleDefinition[] = [
  { id: 'taxes', label: 'Impôts', enabled: true, order: 4 },
  { id: 'real-estate', label: 'Immobilier', enabled: true, order: 5 },
  { id: 'investments', label: 'Placements', enabled: true, order: 6 },
- { id: 'wealth', label: 'Patrimoine', enabled: false, order: 7 },
+ { id: 'wealth', label: 'Patrimoine', enabled: true, order: 7 },
 ]
