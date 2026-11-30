@@ -1,0 +1,60 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Plus, RefreshCw, Bitcoin } from 'lucide-react'
+import { supabase } from '../../../supabase'
+
+type Asset = { id: string; nom: string; compte_id: string }
+type Movement = { id: string; date_mouvement: string; quantite_delta: number; prix_unitaire: number | null; frais: number | null; libelle: string | null; transaction_id: string | null }
+type Account = { id: string; nom: string; typeCode?: string }
+const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(n)
+const today = () => new Date().toISOString().slice(0, 10)
+
+export default function DcaBitcoinPanel({ foyerId, userId, accounts }: { foyerId: string; userId: string; accounts: Account[] }) {
+  const [asset, setAsset] = useState<Asset | null>(null)
+  const [rows, setRows] = useState<Movement[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [form, setForm] = useState({ date: today(), amount: '30', quantity: '', fees: '0' })
+  const load = useCallback(async () => {
+    if (!supabase) return
+    setError('')
+    const { data: assets, error: ae } = await supabase.from('actifs').select('id,nom,compte_id').eq('foyer_id', foyerId).eq('type_actif', 'crypto').is('archived_at', null).order('nom')
+    if (ae) { setError(ae.message); return }
+    const btc = (assets ?? []).find((a: Asset) => /^(btc|bitcoin( \\(btc\\))?)$/i.test(a.nom.trim()) && accounts.some(c => c.id === a.compte_id && c.nom.toLocaleLowerCase('fr').includes('kraken')))
+    if (!btc) { setAsset(null); setRows([]); setError('Actif BTC du compte Kraken introuvable.'); return }
+    setAsset(btc)
+    const { data, error: me } = await supabase.from('mouvements_actifs').select('id,date_mouvement,quantite_delta,prix_unitaire,frais,libelle,transaction_id').eq('foyer_id', foyerId).eq('actif_id', btc.id).eq('type_mouvement', 'achat').order('date_mouvement', { ascending: false })
+    if (me) setError(me.message); else setRows((data ?? []) as Movement[])
+  }, [foyerId, accounts])
+  useEffect(() => { void load() }, [load])
+  const stats = useMemo(() => rows.reduce((s, r) => ({ quantity: s.quantity + Number(r.quantite_delta || 0), invested: s.invested + Number(r.prix_unitaire || 0) * Number(r.quantite_delta || 0) + Number(r.frais || 0) }), { quantity: 0, invested: 0 }), [rows])
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (!supabase || !asset) return
+    const amount = Number(form.amount), quantity = Number(form.quantity), fees = Number(form.fees || 0)
+    if (!(amount > 0 && quantity > 0 && fees >= 0)) { setError('Saisis un montant et une quantité positifs.'); return }
+    setBusy(true); setError('')
+    try {
+      const account = accounts.find(a => a.id === asset.compte_id)
+      if (!account) throw new Error('Compte Kraken introuvable.')
+      const { data: tx, error: te } = await supabase.from('transactions').insert({ foyer_id: foyerId, compte_id: asset.compte_id, date_operation: form.date, libelle: 'DCA Bitcoin - achat BTC', montant: -(amount + fees), origine: 'manuel', created_by: userId }).select('id').single()
+      if (te) throw te
+      const { error: me } = await supabase.from('mouvements_actifs').insert({ foyer_id: foyerId, actif_id: asset.id, date_mouvement: form.date, type_mouvement: 'achat', quantite_delta: quantity, prix_unitaire: amount / quantity, frais: fees, transaction_id: tx.id, libelle: 'Achat DCA Bitcoin', created_by: userId })
+      if (me) {
+        await supabase.from('transactions').update({ archived_at: new Date().toISOString() }).eq('id', tx.id)
+        throw me
+      }
+      setOpen(false); setForm({ date: today(), amount: '30', quantity: '', fees: '0' }); await load()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Erreur lors de l’enregistrement de l’achat.') }
+    finally { setBusy(false) }
+  }
+  return <div className="module-page">
+    <div className="page-heading"><div><span className="eyebrow">ACHATS RÉCURRENTS</span><h2>DCA Bitcoin</h2><p className="muted">Historique des achats de BTC, débité du compte Kraken de Pierre.</p></div><button className="primary-action" onClick={() => setOpen(true)} disabled={!asset}><Plus size={16}/> Ajouter un achat</button></div>
+    {error && <div className="error-box">{error}</div>}
+    <section className="metrics-grid"><article className="metric-card"><div className="metric-icon orange"><Bitcoin size={18}/></div><span className="metric-label">BTC acquis</span><strong className="metric-value">{stats.quantity.toFixed(8)} BTC</strong></article><article className="metric-card"><div className="metric-icon blue"><RefreshCw size={18}/></div><span className="metric-label">Capital investi</span><strong className="metric-value">{eur(stats.invested)}</strong></article><article className="metric-card"><div className="metric-icon green"><Bitcoin size={18}/></div><span className="metric-label">Nombre d’achats</span><strong className="metric-value">{rows.length}</strong></article></section>
+    <section className="surface"><div className="surface-heading"><div><h3>Historique des achats</h3><p>Les achats sont conservés indépendamment des valorisations de marché.</p></div><button className="icon-btn" onClick={() => void load()} aria-label="Actualiser"><RefreshCw size={16}/></button></div>
+      {rows.length ? <div className="operation-list">{rows.map(r => <article className="operation-row" key={r.id}><div className="operation-date">{new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'short',year:'numeric'}).format(new Date(r.date_mouvement+'T12:00:00'))}</div><div className="operation-main"><b>{r.libelle || 'Achat BTC'}</b><small>{Number(r.quantite_delta).toFixed(8)} BTC · {r.prix_unitaire ? eur(Number(r.prix_unitaire))+'/BTC' : 'Prix non renseigné'}</small></div><strong className="negative">{eur(Number(r.prix_unitaire || 0)*Number(r.quantite_delta || 0)+Number(r.frais || 0))}</strong></article>)}</div> : <div className="empty-state">Aucun achat DCA enregistré.</div>}
+    </section>
+    {open && <div className="modal-backdrop" onClick={() => setOpen(false)}><form className="modal-card" onClick={e => e.stopPropagation()} onSubmit={save}><h3>Nouvel achat Bitcoin</h3><label>Date d’achat<input type="date" required value={form.date} onChange={e => setForm({...form,date:e.target.value})}/></label><label>Montant investi (€)<input type="number" min="0.01" step="0.01" required value={form.amount} onChange={e => setForm({...form,amount:e.target.value})}/></label><label>Quantité BTC achetée<input type="number" min="0.00000001" step="0.00000001" required value={form.quantity} onChange={e => setForm({...form,quantity:e.target.value})}/></label><label>Frais (€)<input type="number" min="0" step="0.01" value={form.fees} onChange={e => setForm({...form,fees:e.target.value})}/></label><p className="muted">Le débit est enregistré sur Kraken, compte attribué à Pierre.</p><div className="modal-actions"><button type="button" className="secondary-action" onClick={() => setOpen(false)}>Annuler</button><button className="primary-action" disabled={busy}>{busy?'Enregistrement…':'Enregistrer l’achat'}</button></div></form></div>}
+  </div>
+}
