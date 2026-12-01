@@ -185,7 +185,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       add(account?.owners, d.balance * 100 / share, 'debt')
     }
     const gross = accountTotal + realEstateTotal
-    return { accountTotal, realEstateTotal, debtTotal, gross, net: gross - debtTotal, owners: [...owners.values()].sort((a, b) => (b.assets - b.debt) - (a.assets - a.debt)), propertyCount: properties.length, loanCount: loans.length }
+    return { accountTotal, realEstateTotal, debtTotal, gross, net: gross - debtTotal, owners: [...owners.values()].sort((a, b) => (b.assets - b.debt) - (a.assets - a.debt)), propertyValues, debtRows, propertyCount: properties.length, loanCount: loans.length }
   }, [accounts, properties, values, loans, dues, accountValue, currentAssetByAccount])
 
   const shown = view === 'gross' ? model.gross : model.net
