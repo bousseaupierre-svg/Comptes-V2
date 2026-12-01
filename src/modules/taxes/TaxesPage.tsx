@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useState} from 'react'
+import {useCallback,useEffect,useState} from 'react'
 import {Plus,RefreshCw,Trash2,Pencil,ChevronLeft,ChevronRight,CalendarPlus} from 'lucide-react'
 import {supabase} from '../../../supabase'
 import type {FormEvent} from 'react'
@@ -40,7 +40,6 @@ export default function TaxesPage({foyerId,userId}:{foyerId:string;userId:string
  const gross=shown.reduce((s,r)=>s+Number(r.reduction_estimee),0)
  const treated=(r:Tax)=>(r.deja_traite?Number(r.taux_deja_traite):0)+r.traitements.reduce((s,t)=>s+Number(t.taux_traite),0)
  const effective=shown.reduce((s,r)=>s+Number(r.reduction_estimee)*Math.max(0,1-treated(r)/100),0)
- const fiscalYears=useMemo(()=>rows.map(r=>Number(r.annee_fiscale)).filter(Number.isFinite),[rows])
  async function save(e:FormEvent){e.preventDefault();if(!supabase)return;const amount=Number(form.montant_investi),rate=Number(form.taux_reduction);setBusy(true);const payload={type_operation:form.type_operation,libelle:form.libelle,date_operation:form.date_operation,annee_fiscale:Number(form.date_operation.slice(0,4)),montant_investi:amount,taux_reduction:rate,reduction_estimee:amount*rate/100,deja_traite:false,taux_deja_traite:0};const {error}=editingId?await supabase.from('operations_fiscales').update(payload).eq('id',editingId).eq('foyer_id',foyerId):await supabase.from('operations_fiscales').insert({...payload,foyer_id:foyerId,created_by:userId});if(error)setError(error.message);else{setShow(false);setEditingId('');setForm({...form,libelle:'',montant_investi:''});await load()}setBusy(false)}
  async function addStage(id:string){if(!supabase)return;const f=stageForms[id]??{date:today(),rate:''},rate=Number(f.rate),row=rows.find(x=>x.id===id);if(!row||!rate||rate<=0){setError('Saisis un taux positif.');return}if(treated(row)+rate>100){setError('Le cumul des paliers ne peut pas dépasser 100 %.');return}setBusy(true);const {error}=await supabase.from('operations_fiscales_traitements').insert({foyer_id:foyerId,operation_fiscale_id:id,date_traitement:f.date,taux_traite:rate,created_by:userId});if(error)setError(error.message);else{setStageForms(old=>({...old,[id]:{date:today(),rate:''}}));await load()}setBusy(false)}
  async function removeStage(id:string){if(!supabase||!confirm('Supprimer ce palier de traitement ?'))return;const {error}=await supabase.from('operations_fiscales_traitements').delete().eq('id',id).eq('foyer_id',foyerId);if(error)setError(error.message);else await load()}
