@@ -6,7 +6,7 @@ type OwnerShare = { id: string; nom: string; quote_part: number }
 type Account = { id: string; nom: string; typeCode?: string; configuration?: Record<string, unknown> | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
-type Loan = { id: string; bien_id: string; nom: string; archived_at?: string | null; crd_note?: number }
+type Loan = { id: string; bien_id: string; compte_id?: string | null; nom: string; archived_at?: string | null; crd_note?: number }
 type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
 type AccountSnapshot = { compte_id: string; date_solde: string; solde: number }
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
@@ -40,7 +40,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const [p, v, l, ph, a] = await Promise.all([
       supabase.from('biens_immobiliers').select('id,nom,compte_id,notes').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
-      supabase.from('prets_immobiliers').select('id,bien_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null),
+      supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).order('date_valorisation', { ascending: true }),
       supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null)
     ])
@@ -51,7 +51,8 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const loanRows = [...realLoanRows, ...noteLoans]
     const assetRows = (a.data ?? []) as Asset[]
     setProperties(propertyRows); setValues((v.data ?? []) as Value[]); setPropertyHistory((ph.data ?? []) as Value[]); setLoans(loanRows); setAssets(assetRows)
-    const financialAccounts = accounts.filter(x => !x.archived_at && !x.compte_parent_id && !['bien_immobilier', 'pret_immobilier'].includes(x.typeCode ?? ''))
+    const excludedAccountIds = new Set([...propertyRows.map(x=>x.compte_id), ...realLoanRows.map(x=>x.compte_id).filter(Boolean) as string[]])
+    const financialAccounts = accounts.filter(x => !x.archived_at && !x.compte_parent_id && !excludedAccountIds.has(x.id) && !['bien_immobilier', 'pret_immobilier'].includes(x.typeCode ?? ''))
     const accountIds = financialAccounts.map(x => x.id)
     if (accountIds.length) {
       const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true })
@@ -99,7 +100,8 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   }, [currentAssetByAccount])
 
   const history = useMemo<HistoryRow[]>(() => {
-    const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
+    const excludedAccountIds = new Set([...properties.map(x=>x.compte_id), ...loans.map(x=>x.compte_id).filter(Boolean) as string[]])
+    const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !excludedAccountIds.has(a.id) && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
     const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...assetHistory.map(x => x.date_valorisation), ...loanHistory.map(x => x.date_echeance)].sort()
     if (!dates.length) return []
     const first = new Date(dates[0] + 'T12:00:00'); first.setDate(1)
@@ -144,7 +146,8 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     for (const v of values) if (!latestValues.has(v.bien_id)) latestValues.set(v.bien_id, v)
     const latestDues = new Map<string, Due>()
     for (const d of dues) if (!latestDues.has(d.pret_id)) latestDues.set(d.pret_id, d)
-    const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
+    const excludedAccountIds = new Set([...properties.map(x=>x.compte_id), ...loans.map(x=>x.compte_id).filter(Boolean) as string[]])
+    const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !excludedAccountIds.has(a.id) && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
     const accountTotal = activeAccounts.reduce((s, a) => s + accountValue(a), 0)
     const propertyValues = properties.map(p => {
       const linked = p.compte_id ? currentAssetByAccount.get(p.compte_id) : undefined
