@@ -3,7 +3,9 @@ import {Plus,RefreshCw,Archive} from 'lucide-react'
 import {supabase} from '../../../supabase'
 import DcaBitcoinPanel from './DcaBitcoinPanel'
 type A={id:string;nom:string;type_actif:string;compte_id:string;code_isin?:string|null;secteur?:string|null;zone_geographique?:string|null}
-type V={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;prix_unitaire?:number|null;quantite:number|null;version?:number}\ntype FiscalOperation={id:string;libelle:string;type_operation:string;date_operation:string;reduction_estimee:number;deja_traite:boolean;taux_deja_traite:number}\ntype FiscalTreatment={operation_fiscale_id:string;date_traitement:string;taux_traite:number}
+type V={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;prix_unitaire?:number|null;quantite:number|null;version?:number}
+type FiscalOperation={id:string;libelle:string;type_operation:string;date_operation:string;reduction_estimee:number;deja_traite:boolean;taux_deja_traite:number}
+type FiscalTreatment={operation_fiscale_id:string;date_traitement:string;taux_traite:number}
 export default function InvestmentsPage({foyerId,userId,accounts}:{foyerId:string;userId:string;accounts:{id:string;nom:string;typeCode?:string;owners?:{nom:string;quote_part:number}[]}[]}){
  const [tab,setTab]=useState('placements'),[assets,setAssets]=useState<A[]>([]),[sourceFilter,setSourceFilter]=useState('all'),[vals,setVals]=useState<V[]>([]),[err,setErr]=useState(''),[show,setShow]=useState(false),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[cryptoBusy,setCryptoBusy]=useState(false),[expandedCrypto,setExpandedCrypto]=useState<string|null>(null)
  const [f,setF]=useState({nom:'',compte_id:'',date:new Date().toISOString().slice(0,10),valeur:'',quantite:''}),[fiscalOperations,setFiscalOperations]=useState<FiscalOperation[]>([]),[fiscalTreatments,setFiscalTreatments]=useState<FiscalTreatment[]>([])
