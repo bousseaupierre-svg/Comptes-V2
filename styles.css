@@ -136,3 +136,13 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 @media(max-width:600px){.fiscal-year-bar{justify-content:space-between}.fiscal-year-bar>span{margin-left:auto}.fiscal-stage-form input{flex:1;min-width:95px}.fiscal-stage-form button{width:100%}}
 
 .operation-account-groups{display:flex;flex-direction:column;gap:12px}.operation-account-group{border:1px solid var(--border,#e5e7eb);border-radius:14px;overflow:hidden;background:var(--surface,#fff)}.operation-account-heading{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border:0;background:var(--surface-muted,rgba(148,163,184,.08));color:inherit;text-align:left;cursor:pointer}.operation-account-title{display:flex;align-items:center;gap:10px;min-width:0}.operation-account-title>span{display:flex;flex-direction:column;gap:3px}.operation-account-title small{font-size:12px;color:var(--muted,#64748b);font-weight:400}.operation-account-heading>strong{white-space:nowrap}.operation-account-group .operation-list{padding:0 12px}.operation-account-group .operation-row:last-child{border-bottom:0}
+
+/* Opérations : navigation mensuelle et synthèse sur une seule ligne */
+.operations-month-navigation{display:flex;align-items:center;justify-content:center;gap:18px;margin:0 0 14px}
+.operations-month-navigation strong{min-width:150px;text-align:center;text-transform:capitalize;font-size:16px;color:#35465f}
+.operations-month-navigation .icon-btn{width:36px;height:36px;display:grid;place-items:center;font-size:22px}
+.operations-month-navigation+.metrics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:700px){.operations-month-navigation{margin-bottom:10px}.operations-month-navigation+.metrics-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.operations-month-navigation+.metrics-grid .metric-card{min-width:0;padding:10px 7px}.operations-month-navigation+.metrics-grid .metric-label{font-size:9px}.operations-month-navigation+.metrics-grid .metric-value{font-size:clamp(11px,3vw,15px);white-space:nowrap}.operations-month-navigation+.metrics-grid .metric-icon{width:25px;height:25px}.operations-month-navigation+.metrics-grid .metric-icon svg{width:14px;height:14px}}
+.operation-account-heading{min-width:0}
+.operation-account-heading>strong{flex:none}
+.operation-account-title{flex:1}
