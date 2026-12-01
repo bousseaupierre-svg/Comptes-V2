@@ -76,3 +76,11 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 .owner-detail-button>span{font-size:9px;color:#527bb5;white-space:nowrap}
 @media(max-width:850px){.trend-chart{grid-template-columns:repeat(6,minmax(0,1fr));row-gap:14px}.account-analysis-row{grid-template-columns:repeat(2,minmax(0,1fr))}.account-analysis-row>b{grid-column:1/-1}.amortization-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.trend-chart{grid-template-columns:repeat(4,minmax(0,1fr))}.trend-bars{height:110px}.category-chart-row{grid-template-columns:minmax(90px,1fr) minmax(60px,1fr) auto;gap:7px}.category-chart-row>strong{font-size:9px}.amortization-head{grid-template-columns:1fr auto}.amortization-head strong:last-child{grid-column:1/-1}.crypto-source-row{flex-wrap:wrap}.operations-toolbar label{min-width:0}.operation-row>strong{max-width:92px;white-space:nowrap}.data-card>strong{white-space:nowrap}.account-balance{min-width:0}.account-analysis-row span{font-size:9px}}
+
+/* Analyse 12 mois : une seule rangée, échelle zéro commune */
+.trend-chart{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr))!important;gap:4px!important;flex-wrap:nowrap!important;width:100%;overflow:visible}
+.trend-month{min-width:0!important}
+.trend-month small{font-size:clamp(6px,1vw,9px)!important;white-space:nowrap;letter-spacing:-.3px}
+.trend-bars{height:150px;min-width:0}
+.trend-bars:after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #8796aa;opacity:.65}
+@media(max-width:850px){.trend-chart{grid-template-columns:repeat(12,minmax(0,1fr))!important;gap:2px!important}.trend-bars{height:95px}.trend-month small{font-size:6px!important}}
