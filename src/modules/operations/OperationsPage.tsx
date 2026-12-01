@@ -35,7 +35,7 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  },[month,foyerId])
  useEffect(()=>{void load()},[load])
  const transferPairs=useMemo(()=>{
-  const keyword=/\b(virement|vir\s*sepa|virement\s+instantan[eé]|transfert|transfer|mise\s+[aà]\s+disposition)\b/i
+  const keyword=/\b(virement|vir(?:\s*sepa)?|virement\s+instantan[eé]|transfert|transfer|mise\s+[aà]\s+disposition)\b/i
   const candidates:{a:Tx;b:Tx;days:number;score:number}[]=[]
   for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
    const a=rows[i],b=rows[j]
