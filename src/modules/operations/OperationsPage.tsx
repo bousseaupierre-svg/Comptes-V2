@@ -38,12 +38,13 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  const uncategorizedCount=rows.filter(r=>!r.categorie_id).length
  const orderedAccounts=useMemo(()=>[...accounts].sort((a,b)=>{
   const rank=(account:Account)=>{
-   const ownerNames=(account.owners??[]).map(o=>o.nom.toLocaleLowerCase('fr'))
    const name=account.nom.toLocaleLowerCase('fr')
+   const ownerNames=(account.owners??[]).map(o=>o.nom.toLocaleLowerCase('fr'))
    const type=(account.typeCode??'').toLocaleLowerCase('fr')
-   if(ownerNames.some(x=>x.includes('pierre')))return 0
-   if(ownerNames.some(x=>x.includes('marion')))return 1
-   if(name.includes('boursorama'))return 2
+   // Boursorama doit toujours apparaître en premier, même si le compte appartient à Pierre.
+   if(name.includes('boursorama'))return 0
+   if(ownerNames.some(x=>x.includes('pierre')))return 1
+   if(ownerNames.some(x=>x.includes('marion')))return 2
    if(/epargne|épargne|livret|assurance|per|placement/.test(type+' '+name))return 4
    return 3
   }
