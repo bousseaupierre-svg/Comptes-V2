@@ -11,7 +11,7 @@ type Due = { pret_id: string; date_echeance: string; capital_restant_du: number 
 type AccountSnapshot = { compte_id: string; date_solde: string; solde: number }
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
 type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: number }
-type HistoryRow = { month: string; gross: number; net: number }\ntype FiscalOperation = { id:string; date_operation:string; reduction_estimee:number }\ntype FiscalTreatment = { operation_fiscale_id:string; date_traitement:string; taux_traite:number }
+type HistoryRow = { month: string; gross: number; net: number }\ntype FiscalOperation = { id:string; date_operation:string; reduction_estimee:number; deja_traite:boolean; taux_deja_traite:number }\ntype FiscalTreatment = { operation_fiscale_id:string; date_traitement:string; taux_traite:number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
 const today = () => new Date().toISOString().slice(0, 10)
@@ -42,7 +42,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).order('date_valorisation', { ascending: true }),
-      supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null),\n      supabase.from('operations_fiscales').select('id,date_operation,reduction_estimee').eq('foyer_id',foyerId).is('archived_at',null),\n      supabase.from('operations_fiscales_traitements').select('operation_fiscale_id,date_traitement,taux_traite').eq('foyer_id',foyerId)
+      supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null),\n      supabase.from('operations_fiscales').select('id,date_operation,reduction_estimee,deja_traite,taux_deja_traite').eq('foyer_id',foyerId).is('archived_at',null),\n      supabase.from('operations_fiscales_traitements').select('operation_fiscale_id,date_traitement,taux_traite').eq('foyer_id',foyerId)
     ])
     for (const r of [p, v, l, ph, a, fo, ft]) if (r.error) setError(r.error.message)\n    setFiscalOperations((fo.data??[]) as FiscalOperation[]); setFiscalTreatments((ft.data??[]) as FiscalTreatment[])
     const propertyRows = (p.data ?? []) as Property[]
@@ -136,7 +136,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         const balance = d ? Number(d.capital_restant_du) || 0 : (month === currentMonth ? Number(loan.crd_note) || 0 : 0)
         return sum + Math.max(0, balance)
       }, 0)
-      const fiscalClaim = fiscalOperations.filter(op=>op.date_operation<=end).reduce((sum,op)=>{const done=fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id&&t.date_traitement<=end).reduce((s,t)=>s+Number(t.taux_traite),0);return sum+Number(op.reduction_estimee)*Math.max(0,1-done/100)},0)\n      const gross = financial + realEstate + fiscalClaim
+      const fiscalClaim = fiscalOperations.filter(op=>op.date_operation<=end).reduce((sum,op)=>{const done=(op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id&&t.date_traitement<=end).reduce((s,t)=>s+Number(t.taux_traite),0);return sum+Number(op.reduction_estimee)*Math.max(0,1-done/100)},0)\n      const gross = financial + realEstate + fiscalClaim
       return { month, gross, net: gross - debt }
     })
   }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalTreatments])
@@ -148,7 +148,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     for (const d of dues) if (!latestDues.has(d.pret_id)) latestDues.set(d.pret_id, d)
     const excludedAccountIds = new Set([...properties.map(x=>x.compte_id), ...loans.map(x=>x.compte_id).filter(Boolean) as string[]])
     const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !excludedAccountIds.has(a.id) && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
-    const accountTotal = activeAccounts.reduce((s, a) => s + accountValue(a), 0) + fiscalOperations.reduce((sum,op)=>sum+Number(op.reduction_estimee)*Math.max(0,1-(fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100),0)
+    const accountTotal = activeAccounts.reduce((s, a) => s + accountValue(a), 0) + fiscalOperations.reduce((sum,op)=>sum+Number(op.reduction_estimee)*Math.max(0,1-((op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100),0)
     const propertyValues = properties.map(p => {
       const linked = p.compte_id ? currentAssetByAccount.get(p.compte_id) : undefined
       const account = accounts.find(a => a.id === p.compte_id)
@@ -175,7 +175,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         item[kind] += amount * share.quote_part / 100; owners.set(share.id, item)
       }
     }
-    for (const a of activeAccounts) add(a.owners, accountValue(a), 'assets')\n    const fiscalClaimTotal=fiscalOperations.reduce((sum,op)=>sum+Number(op.reduction_estimee)*Math.max(0,1-fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0)/100),0)\n    if(fiscalClaimTotal){const item=owners.get('unassigned')??{id:'unassigned',name:'Non attribué',assets:0,debt:0};item.assets+=fiscalClaimTotal;owners.set('unassigned',item)}
+    for (const a of activeAccounts) add(a.owners, accountValue(a), 'assets')\n    const fiscalClaimTotal=fiscalOperations.reduce((sum,op)=>sum+Number(op.reduction_estimee)*Math.max(0,1-((op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100),0)\n    if(fiscalClaimTotal){const item=owners.get('unassigned')??{id:'unassigned',name:'Non attribué',assets:0,debt:0};item.assets+=fiscalClaimTotal;owners.set('unassigned',item)}
     for (const p of propertyValues) {
       const account = accounts.find(a => a.id === p.property.compte_id)
       const share = account?.owners?.reduce((sum, owner) => sum + (Number(owner.quote_part) || 0), 0) || 100
