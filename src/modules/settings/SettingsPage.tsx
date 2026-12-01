@@ -46,9 +46,10 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  }
  async function saveAccountOrder(){
   if(!supabase||!draggedId)return
+  const client=supabase
   setDraggedId(null)
   setSavingOrder(true)
-  const results=await Promise.all(accountOrder.map((a,i)=>supabase.from('comptes').update({ordre_affichage:(i+1)*10}).eq('foyer_id',foyerId).eq('id',a.id)))
+  const results=await Promise.all(accountOrder.map((a,i)=>client.from('comptes').update({ordre_affichage:(i+1)*10}).eq('foyer_id',foyerId).eq('id',a.id)))
   const failed=results.find(x=>x.error)
   if(failed?.error)setErr(failed.error.message)
   else onAccountsUpdated()
