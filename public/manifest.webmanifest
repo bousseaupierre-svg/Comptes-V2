@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Comptes",
+  "short_name": "Comptes",
+  "description": "Gestion financière du foyer",
+  "lang": "fr-FR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#104e59",
+  "theme_color": "#104e59",
+  "icons": [
+    {
+      "src": "./icons/app-icon.jpg",
+      "sizes": "256x256",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
