@@ -174,12 +174,14 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     for (const a of activeAccounts) add(a.owners, accountValue(a), 'assets')
     for (const p of propertyValues) {
       const account = accounts.find(a => a.id === p.property.compte_id)
-      add(account?.owners, p.value, 'assets')
+      const share = account?.owners?.reduce((sum, owner) => sum + (Number(owner.quote_part) || 0), 0) || 100
+      add(account?.owners, p.value * 100 / share, 'assets')
     }
     for (const d of debtRows) {
       const property = properties.find(p => p.id === d.loan.bien_id)
       const account = accounts.find(a => a.id === property?.compte_id)
-      add(account?.owners, d.balance, 'debt')
+      const share = account?.owners?.reduce((sum, owner) => sum + (Number(owner.quote_part) || 0), 0) || 100
+      add(account?.owners, d.balance * 100 / share, 'debt')
     }
     const gross = accountTotal + realEstateTotal
     return { accountTotal, realEstateTotal, debtTotal, gross, net: gross - debtTotal, owners: [...owners.values()].sort((a, b) => (b.assets - b.debt) - (a.assets - a.debt)), propertyCount: properties.length, loanCount: loans.length }
