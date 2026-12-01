@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { Activity, Archive, ChartPie, Building2, ChevronDown, ChevronRight, CirclePlus, CreditCard, History, Home, Landmark, LogOut, Menu, PiggyBank, Plus, RefreshCw, Repeat, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react'
+import { Activity, Archive, ChartPie, Building2, ChevronDown, ChevronRight, CirclePlus, CreditCard, History, Landmark, LogOut, Menu, PiggyBank, Plus, RefreshCw, Repeat, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './supabase'
 import OperationsPage from './src/modules/operations/OperationsPage'
 import AnalysisPage from './src/modules/analysis/AnalysisPage'
