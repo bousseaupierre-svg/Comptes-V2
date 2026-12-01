@@ -146,3 +146,5 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 .operation-account-heading{min-width:0}
 .operation-account-heading>strong{flex:none}
 .operation-account-title{flex:1}
+
+.account-order-list{display:flex;flex-direction:column;gap:8px;margin-top:16px}.account-order-row{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px solid var(--border,#e5e7eb);border-radius:12px;background:var(--surface,#fff);cursor:grab;user-select:none;touch-action:none}.account-order-row:active{cursor:grabbing}.account-order-row.dragging{opacity:.55;border-style:dashed}.account-order-row .muted{margin-left:auto}
