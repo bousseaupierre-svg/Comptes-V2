@@ -123,7 +123,9 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         const dedicated = latestBefore(propertyHistory, 'bien_id', 'date_valorisation', property.id, end)
         const linkedAsset = assets.find(x => x.compte_id === property.compte_id)
         const linkedValue = linkedAsset ? latestBefore(assetHistory, 'actif_id', 'date_valorisation', linkedAsset.id, end) : null
-        return sum + (Number(dedicated?.valeur ?? linkedValue?.valeur_totale) || 0)
+        const account = accounts.find(x => x.id === property.compte_id)
+        const share = account?.owners?.reduce((total, owner) => total + (Number(owner.quote_part) || 0), 0) || 100
+        return sum + (Number(dedicated?.valeur ?? linkedValue?.valeur_totale) || 0) * share / 100
       }, 0)
       const currentMonth = today().slice(0, 7)
       const debt = loans.reduce((sum, loan) => {
@@ -145,10 +147,17 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const accountTotal = activeAccounts.reduce((s, a) => s + accountValue(a), 0)
     const propertyValues = properties.map(p => {
       const linked = p.compte_id ? currentAssetByAccount.get(p.compte_id) : undefined
-      return { property: p, value: Number(latestValues.get(p.id)?.valeur ?? linked ?? fallbackValue(p.notes) ?? 0) }
+      const account = accounts.find(a => a.id === p.compte_id)
+      const share = account?.owners?.reduce((sum, owner) => sum + (Number(owner.quote_part) || 0), 0) || 100
+      return { property: p, value: Number(latestValues.get(p.id)?.valeur ?? linked ?? fallbackValue(p.notes) ?? 0) * share / 100 }
     })
     const realEstateTotal = propertyValues.reduce((s, p) => s + p.value, 0)
-    const debtRows = loans.map(l => ({ loan: l, balance: Math.max(0, Number(latestDues.get(l.id)?.capital_restant_du ?? l.crd_note) || 0) }))
+    const debtRows = loans.map(l => {
+      const property = properties.find(p => p.id === l.bien_id)
+      const account = accounts.find(a => a.id === property?.compte_id)
+      const share = account?.owners?.reduce((sum, owner) => sum + (Number(owner.quote_part) || 0), 0) || 100
+      return { loan: l, balance: Math.max(0, Number(latestDues.get(l.id)?.capital_restant_du ?? l.crd_note) || 0) * share / 100 }
+    })
     const debtTotal = debtRows.reduce((s, d) => s + d.balance, 0)
     const owners = new Map<string, { name: string; assets: number; debt: number }>()
     const add = (shares: OwnerShare[] | undefined, amount: number, kind: 'assets' | 'debt') => {
