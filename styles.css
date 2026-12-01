@@ -117,3 +117,20 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 .amortization-table th{background:#f7f9fc;color:#77869b;font-size:9px}
 .amortization-table th:first-child,.amortization-table td:first-child,.amortization-table th:nth-child(2),.amortization-table td:nth-child(2){text-align:left}
 .amortization-table td{color:#40516b}
+
+
+/* Suivi fiscal : navigation annuelle et paliers de traitement */
+.fiscal-year-bar{display:flex;align-items:center;justify-content:center;gap:18px;margin:12px 0}
+.fiscal-year-bar strong{font-size:22px;min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+.fiscal-year-bar>span{font-size:12px}
+.fiscal-operation{align-items:flex-start}
+.fiscal-operation-main{flex:1;min-width:0}
+.fiscal-stages{display:grid;gap:5px;margin:10px 0}
+.fiscal-stage{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:8px;background:var(--surface-muted,#f6f7f9);font-size:12px}
+.fiscal-stage span{flex:1}
+.fiscal-stage-form{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0}
+.fiscal-stage-form input{min-width:110px;max-width:145px}
+.fiscal-stage-form button{white-space:nowrap}
+.fiscal-claims-panel{margin-bottom:16px}
+.fiscal-analysis-metrics{margin-top:14px}
+@media(max-width:600px){.fiscal-year-bar{justify-content:space-between}.fiscal-year-bar>span{margin-left:auto}.fiscal-stage-form input{flex:1;min-width:95px}.fiscal-stage-form button{width:100%}}
