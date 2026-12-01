@@ -4,7 +4,7 @@ import {supabase} from '../../../supabase'
 import DcaBitcoinPanel from './DcaBitcoinPanel'
 type A={id:string;nom:string;type_actif:string;compte_id:string;code_isin?:string|null;secteur?:string|null;zone_geographique?:string|null}
 type V={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;quantite:number|null}
-export default function InvestmentsPage({foyerId,userId,accounts}:{foyerId:string;userId:string;accounts:{id:string;nom:string;typeCode?:string}[]}){
+export default function InvestmentsPage({foyerId,userId,accounts}:{foyerId:string;userId:string;accounts:{id:string;nom:string;typeCode?:string;owners?:{nom:string;quote_part:number}[]}[]}){
  const [tab,setTab]=useState('placements'),[assets,setAssets]=useState<A[]>([]),[sourceFilter,setSourceFilter]=useState('all'),[vals,setVals]=useState<V[]>([]),[err,setErr]=useState(''),[show,setShow]=useState(false),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[expandedCrypto,setExpandedCrypto]=useState<string|null>(null)
  const [f,setF]=useState({nom:'',compte_id:'',date:new Date().toISOString().slice(0,10),valeur:'',quantite:''})
  async function load(){if(!supabase)return;const [a,v]=await Promise.all([supabase.from('actifs').select('id,nom,type_actif,compte_id,code_isin,secteur,zone_geographique').eq('foyer_id',foyerId).is('archived_at',null).order('nom'),supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,quantite').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false})]);if(a.error)setErr(a.error.message);else setAssets(a.data??[]);if(v.error)setErr(v.error.message);else setVals(v.data??[])}
