@@ -41,12 +41,16 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
    const name=account.nom.toLocaleLowerCase('fr')
    const ownerNames=(account.owners??[]).map(o=>o.nom.toLocaleLowerCase('fr'))
    const type=(account.typeCode??'').toLocaleLowerCase('fr')
-   // Boursorama doit toujours apparaître en premier, même si le compte appartient à Pierre.
-   if(name.includes('boursorama'))return 0
-   if(ownerNames.some(x=>x.includes('pierre')))return 1
-   if(ownerNames.some(x=>x.includes('marion')))return 2
-   if(/epargne|épargne|livret|assurance|per|placement/.test(type+' '+name))return 4
-   return 3
+   const isSavings=/epargne|épargne|livret|assurance|per|placement/.test(type+' '+name)
+   const isJoint=ownerNames.some(x=>x.includes('joint')||x.includes('commun'))||name.includes('joint')
+   // Ordre demandé : courant Pierre, courant Marion, joint, Boursorama, autres comptes, puis épargne.
+   if(isSavings)return 6
+   if(isJoint)return 2
+   if(name.includes('boursorama'))return 3
+   if(ownerNames.some(x=>x.includes('pierre')))return 0
+   if(ownerNames.some(x=>x.includes('marion')))return 1
+   if(/courant|checking/.test(type+' '+name))return 4
+   return 5
   }
   return rank(a)-rank(b)||a.nom.localeCompare(b.nom,'fr')
  }),[accounts])
