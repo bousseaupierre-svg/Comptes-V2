@@ -86,8 +86,7 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 @media(max-width:850px){.trend-chart{grid-template-columns:repeat(12,minmax(0,1fr))!important;gap:2px!important}.trend-bars{height:95px}.trend-month small{font-size:6px!important}}
 
 .investment-source-group{padding:10px 0;border-top:1px solid #edf0f5}
-.investment-source-group>h3{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#40516b;margin:4px 0 10px}
-.investment-source-group>h3 small{font-size:9px;color:#8b98aa;font-weight:500}
+.investment-account-toggle{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;padding:8px 4px;margin:2px 0 8px;border:0;background:transparent;color:#40516b;text-align:left;cursor:pointer;font:inherit}.investment-account-toggle>b{font-size:12px}.investment-account-toggle small{font-size:9px;color:#8b98aa;font-weight:500}.investment-account-toggle>span:last-child{font-size:18px;color:#718096}
 .wealth-chart .chart-scale{padding:0 6px 6px;display:flex;justify-content:space-between;font-size:9px;color:#8290a4}
 
 
