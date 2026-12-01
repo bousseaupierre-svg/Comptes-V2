@@ -32,6 +32,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [view, setView] = useState<'gross' | 'net'>('net')
+  const [selectedOwner,setSelectedOwner]=useState<string|null>(null)
 
   const load = useCallback(async () => {
     if (!supabase) return
@@ -159,15 +160,15 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       return { loan: l, balance: Math.max(0, Number(latestDues.get(l.id)?.capital_restant_du ?? l.crd_note) || 0) * share / 100 }
     })
     const debtTotal = debtRows.reduce((s, d) => s + d.balance, 0)
-    const owners = new Map<string, { name: string; assets: number; debt: number }>()
+    const owners = new Map<string, { id:string; name: string; assets: number; debt: number }>()
     const add = (shares: OwnerShare[] | undefined, amount: number, kind: 'assets' | 'debt') => {
       const usable = shares?.filter(x => x.id && x.quote_part > 0) ?? []
       if (!usable.length) {
-        const key = 'unassigned'; const item = owners.get(key) ?? { name: 'Non attribué', assets: 0, debt: 0 }
+        const key = 'unassigned'; const item = owners.get(key) ?? { id:'unassigned', name: 'Non attribué', assets: 0, debt: 0 }
         item[kind] += amount; owners.set(key, item); return
       }
       for (const share of usable) {
-        const item = owners.get(share.id) ?? { name: share.nom, assets: 0, debt: 0 }
+        const item = owners.get(share.id) ?? { id:share.id, name: share.nom, assets: 0, debt: 0 }
         item[kind] += amount * share.quote_part / 100; owners.set(share.id, item)
       }
     }
@@ -199,8 +200,9 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     </section>
     <section className="surface"><div className="surface-heading"><div><h2>Évolution du patrimoine {view === 'gross' ? 'brut' : 'net'}</h2><p>Historique mensuel des soldes, actifs valorisés et capitaux restant dus.</p></div></div>{history.length > 1 ? <div className="wealth-chart"><svg viewBox="0 0 640 190" role="img" aria-label={'Courbe historique du patrimoine ' + view}><polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={history.map((p, i) => { const vals = history.map(x => view === 'gross' ? x.gross : x.net); const min = Math.min(...vals), max = Math.max(...vals), x = 18 + i * 604 / (history.length - 1), y = 162 - ((view === 'gross' ? p.gross : p.net) - min) / (max - min || 1) * 132; return x + ',' + y }).join(' ')}/></svg><div className="chart-labels"><span>{history[0].month}</span><b>{eur(view === 'gross' ? history[history.length - 1].gross : history[history.length - 1].net)}</b><span>{history[history.length - 1].month}</span></div></div> : <div className="empty-state">Historique insuffisant pour tracer une évolution mensuelle.</div>}</section>
     <section className="surface"><div className="surface-heading"><div><h2>Répartition par propriétaire</h2><p>Quotes-parts des comptes et des biens liés à un compte</p></div></div>
-      {busy ? <div className="empty-state">Chargement…</div> : model.owners.length ? model.owners.map((o, i) => <article className="data-card" key={i}><div><b>{o.name}</b><small>Actifs {eur(o.assets)} · Dettes {eur(o.debt)}</small></div><strong>{eur(o.assets - o.debt)}</strong></article>) : <div className="empty-state">Aucune répartition disponible.</div>}
+      {busy ? <div className="empty-state">Chargement…</div> : model.owners.length ? model.owners.map(o => <button type="button" className="data-card owner-detail-button" key={o.id} onClick={()=>setSelectedOwner(o.id)}><div><b>{o.name}</b><small>Actifs {eur(o.assets)} · Dettes {eur(o.debt)}</small></div><strong>{eur(o.assets - o.debt)}</strong><span>Voir le détail ›</span></button>) : <div className="empty-state">Aucune répartition disponible.</div>}
       <p className="muted">Les positions crypto sont consolidées avec leur solde sans double comptage. Les investissements privés sans valorisation récente utilisent leur montant initial enregistré.</p>
     </section>
+    {selectedOwner&&<div className="modal-backdrop" onClick={()=>setSelectedOwner(null)}><div className="modal-card" onClick={e=>e.stopPropagation()}><div className="surface-heading"><div><h2>Détail du patrimoine</h2><p>{model.owners.find(o=>o.id===selectedOwner)?.name}</p></div><button className="secondary-action" onClick={()=>setSelectedOwner(null)}>Fermer</button></div><h3>Comptes et placements</h3>{accounts.filter(a=>!a.archived_at&&!a.compte_parent_id&&a.owners?.some(o=>o.id===selectedOwner)).map(a=><div className="data-card" key={a.id}><span>{a.nom}</span><strong>{eur((accountValue(a))*((a.owners?.find(o=>o.id===selectedOwner)?.quote_part??0)/100))}</strong></div>)}<h3>Immobilier</h3>{model.propertyValues?.filter((p:any)=>accounts.find(a=>a.id===p.property.compte_id)?.owners?.some(o=>o.id===selectedOwner)).map((p:any)=><div className="data-card" key={p.property.id}><span>{p.property.nom}</span><strong>{eur(p.value*(100/Math.max(1,accounts.find(a=>a.id===p.property.compte_id)?.owners?.reduce((s,o)=>s+o.quote_part,0)||100))*(accounts.find(a=>a.id===p.property.compte_id)?.owners?.find(o=>o.id===selectedOwner)?.quote_part??0)/100)}</strong></div>)}<h3>Emprunts</h3>{model.debtRows?.filter((d:any)=>{const p=properties.find(x=>x.id===d.loan.bien_id),a=accounts.find(x=>x.id===p?.compte_id);return a?.owners?.some(o=>o.id===selectedOwner)}).map((d:any)=><div className="data-card" key={d.loan.id}><span>{d.loan.nom}</span><strong>− {eur(d.balance)}</strong></div>)}</div></div>}
   </div>
 }
