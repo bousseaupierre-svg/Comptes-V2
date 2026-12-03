@@ -39,7 +39,7 @@ function parseXlsx(buffer: ArrayBuffer, accounts: Account[]) {
  const accountByNumber=new Map<string,Account>()
  for(const a of accounts){const n=accountNumber(a.numero);if(n)accountByNumber.set(n,a)}
  const parsed:Parsed[]=[],balances:BalanceSnapshot[]=[],unmatched:string[]=[],missingSheets:string[]=[],matchedAccounts=new Set<string>()
- const title=String(summary[0]?.[0]??''),dateMatch=title.match(/(\\d{2})\\/(\\d{2})\\/(\\d{4})/)
+ const title=String(summary[0]?.[0]??''),dateMatch=title.match(/(\d{2})\/(\d{2})\/(\d{4})/)
  const statementDate=dateMatch?dateMatch[3]+'-'+dateMatch[2]+'-'+dateMatch[1]:''
  for(const row of summary.slice(headerIndex+1)){
   const number=accountNumber(row?.[1]);if(!number)continue
