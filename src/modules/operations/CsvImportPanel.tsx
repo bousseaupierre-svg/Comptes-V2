@@ -34,7 +34,7 @@ function parseXlsx(buffer: ArrayBuffer, accounts: Account[]) {
  const summaryName=wb.SheetNames.find(x=>x.trim().toLocaleLowerCase('fr')==='vos comptes')
  if(!summaryName) throw new Error('Onglet « Vos comptes » introuvable. Utilise le classeur bancaire complet de la V1.')
  const summary=XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[summaryName],{header:1,raw:true,defval:null})
- const headerIndex=summary.findIndex(row=>String(row?.[0]??'').trim().toLocaleLowerCase('fr')==='compte' && /rib/i.test(String(row?.[1]??'')))
+ const headerIndex=summary.findIndex(row=>String(row?.[0]??'').trim().toLocaleLowerCase('fr')==='compte' && String(row?.[1]??'').replace(/[^a-z]/gi,'').toLocaleLowerCase('fr').includes('rib'))
  if(headerIndex<0) throw new Error('La liste des comptes est introuvable dans « Vos comptes ».')
  const accountByNumber=new Map<string,Account>()
  for(const a of accounts){const n=accountNumber(a.numero);if(n)accountByNumber.set(n,a)}
