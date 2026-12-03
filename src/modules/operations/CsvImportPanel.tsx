@@ -83,10 +83,10 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    if(ie)throw ie
    const payload=parsed.map((p,i)=>({foyer_id:foyerId,import_id:imp.id,numero_ligne:i+1,compte_id:p.accountId||null,donnees_brutes:p.raw,donnees_normalisees:{date_operation:p.date,libelle:p.label,montant:p.amount,compte_id:p.accountId},date_operation:p.date,libelle_original:p.label,libelle_normalise:normalize(p.label),montant:p.amount,empreinte_ligne:normalize(p.label)+'|'+p.date+'|'+p.amount,statut:'a_verifier'}))
    const lines:{id:string;numero_ligne:number}[]=[]
-   for(let i=0;i<payload.length;i+=500){const {data:batch,error:le}=await supabase.from('imports_lignes').insert(payload.slice(i,i+500)).select('id,numero_ligne');if(le)throw le;lines.push(...(batch??[]))}
+   for(let i=0;i<payload.length;i+=100){const chunk=payload.slice(i,i+100);const {data:batch,error:le}=await supabase.from('imports_lignes').insert(chunk).select('id,numero_ligne');if(le)throw le;if((batch??[]).length!==chunk.length)throw new Error('Enregistrement incomplet des lignes '+(i+1)+' à '+(i+chunk.length)+'.');lines.push(...(batch??[]))}
    if(lines.length!==payload.length)throw new Error('Toutes les lignes préparées n’ont pas reçu leur identifiant. Relance la préparation du fichier.')
    setRows(parsed.map((p,i)=>({...p,lineId:lines.find(x=>x.numero_ligne===i+1)?.id})));setImportId(imp.id);setStage('preview')
- }catch(e){setError(e instanceof Error?e.message:'Erreur de lecture ou de préparation du fichier')}finally{setBusy(false)}}
+ }catch(e){const err=e as {message?:string;details?:string;hint?:string;code?:string};const detail=[err?.message,err?.details,err?.hint,err?.code?`Code ${err.code}`:''].filter(Boolean).join(' — ');setError(detail|| (typeof e==='string'?e:'Erreur de lecture ou de préparation du fichier'))}finally{setBusy(false)}}
  async function integrate(){if(!supabase||!importId)return;if(rows.some(x=>!x.accountId)){setError('Sélectionne un compte pour chaque opération.');return}setBusy(true);setError('');let phase='préparation du rapprochement';try{
    let integrated=0,duplicates=0
    const prepared:Parsed[]=[]
