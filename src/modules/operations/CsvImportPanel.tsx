@@ -90,9 +90,11 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    const prepared:Parsed[]=[]
    for(const accountId of [...new Set(rows.map(x=>x.accountId))]){
      const group=rows.filter(x=>x.accountId===accountId)
-     const dates=group.map(x=>x.date).sort();const start=new Date(dates[0]+'T12:00:00');start.setDate(start.getDate()-17);const end=new Date(dates[dates.length-1]+'T12:00:00');end.setDate(end.getDate()+17)
+     const dates=group.map(x=>x.date).sort();const end=new Date(dates[dates.length-1]+'T12:00:00');end.setDate(end.getDate()+17)
+     const {data:priorLines,error:pe}=await supabase.from('imports_lignes').select('date_operation').eq('foyer_id',foyerId).eq('compte_id',accountId).eq('statut','integree').not('date_operation','is',null).order('date_operation',{ascending:true}).limit(1);if(pe)throw pe
+     const excelCoverageStart=priorLines?.[0]?.date_operation
      const existing:{id:string;date_operation:string;libelle:string;montant:number}[]=[]
-     for(let from=0;;from+=1000){const {data:page,error:ee}=await supabase.from('transactions').select('id,date_operation,libelle,montant').eq('foyer_id',foyerId).eq('compte_id',accountId).is('archived_at',null).gte('date_operation',start.toISOString().slice(0,10)).lte('date_operation',end.toISOString().slice(0,10)).order('id').range(from,from+999);if(ee)throw ee;existing.push(...(page??[]));if((page??[]).length<1000)break}
+     if(excelCoverageStart){for(let from=0;;from+=1000){const {data:page,error:ee}=await supabase.from('transactions').select('id,date_operation,libelle,montant').eq('foyer_id',foyerId).eq('compte_id',accountId).is('archived_at',null).gte('date_operation',excelCoverageStart).lte('date_operation',end.toISOString().slice(0,10)).order('id').range(from,from+999);if(ee)throw ee;existing.push(...(page??[]));if((page??[]).length<1000)break}}
      const usedExisting=new Set<string>();for(const p of group){const dup=existing.find(t=>!usedExisting.has(t.id)&&Math.abs(Number(t.montant)-p.amount)<0.011&&normalize(t.libelle)===normalize(p.label)&&Math.abs((new Date(t.date_operation+'T12:00:00').getTime()-new Date(p.date+'T12:00:00').getTime())/86400000)<=17);if(dup)usedExisting.add(dup.id);prepared.push({...p,duplicateId:dup?.id,duplicateDate:dup?.date_operation})}
    }
    const matches=prepared.filter(x=>x.duplicateId&&x.lineId).map(x=>({foyer_id:foyerId,import_ligne_id:x.lineId,transaction_candidate_id:x.duplicateId,ecart_jours:Math.abs((new Date(x.date+'T12:00:00').getTime()-new Date((x.duplicateDate??x.date)+'T12:00:00').getTime())/86400000),ecart_montant:0,score:1,motifs:['libelle_identique','montant_identique','date_dans_17_jours'],statut:'a_verifier'}))
