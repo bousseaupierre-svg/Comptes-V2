@@ -85,8 +85,13 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    else {parsed=parseCsv(new TextDecoder().decode(fileBytes)).map(p=>({...p,accountId:accounts[0]?.id??''}))}
    if(!parsed.length)throw new Error('Aucune opération exploitable dans ce fichier.')
    if(previousImport){
-     const {data:savedLines,error:savedError}=await supabase.from('imports_lignes').select('id,numero_ligne,statut,compte_id').eq('foyer_id',foyerId).eq('import_id',previousImport.id).order('numero_ligne',{ascending:true})
-     if(savedError)throw savedError
+     const savedLines:{id:string;numero_ligne:number;statut:string;compte_id:string|null}[]=[]
+     for(let from=0;;from+=1000){
+       const {data:page,error:savedError}=await supabase.from('imports_lignes').select('id,numero_ligne,statut,compte_id').eq('foyer_id',foyerId).eq('import_id',previousImport.id).order('numero_ligne',{ascending:true}).range(from,from+999)
+       if(savedError)throw savedError
+       savedLines.push(...(page??[]))
+       if((page??[]).length<1000)break
+     }
      if((savedLines??[]).length!==parsed.length)throw new Error('Un import préparé existe déjà, mais ses lignes sources sont incomplètes ('+(savedLines??[]).length+'/'+parsed.length+'). Aucune opération n’a été intégrée.')
      if((savedLines??[]).some(x=>x.statut!=='a_verifier'))throw new Error('Cet import préparé contient des lignes déjà traitées. Recharge la page et vérifie son état avant de continuer.')
      setRows(parsed.map((p,i)=>({...p,accountId:savedLines![i].compte_id||p.accountId,lineId:savedLines![i].id})))
