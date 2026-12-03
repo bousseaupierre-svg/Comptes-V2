@@ -176,3 +176,20 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 .category-rule-edit label{min-width:0}
 .category-rule-edit input,.category-rule-edit select{width:100%;min-width:0}
 @media(max-width:600px){.category-management-children{padding-left:30px}.category-add-sub{flex-direction:column}.category-add-sub button{justify-content:center}.category-rule-edit{grid-template-columns:1fr}}
+
+
+/* Sélecteur de catégorie dans la fiche d'une opération */
+.operation-category-editor{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:12px;background:var(--surface-muted,#f8fafc)}
+.operation-category-editor-heading{display:flex;flex-direction:column;gap:3px}
+.operation-category-editor-heading b{font-size:13px}
+.operation-category-editor-heading small{font-size:11px;color:var(--muted,#64748b)}
+.operation-category-editor label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600}
+.operation-category-editor label select,.operation-category-editor label input{width:100%;min-width:0}
+.operation-subcategory-results{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto}
+.operation-subcategory-option{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--border,#dbe1e8);border-radius:8px;background:var(--surface,#fff);color:var(--text,#26364d);font-size:11px;cursor:pointer}
+.operation-subcategory-option.selected{border-color:var(--primary,#2563eb);background:rgba(37,99,235,.08);font-weight:700}
+.operation-subcategory-option span{font-size:9px;color:var(--primary,#2563eb)}
+.operation-add-subcategory{display:flex;gap:8px}
+.operation-add-subcategory input{flex:1;min-width:0}
+.operation-add-subcategory button{flex:none}
+@media(max-width:600px){.operation-add-subcategory{flex-direction:column}.operation-add-subcategory button{justify-content:center}}
