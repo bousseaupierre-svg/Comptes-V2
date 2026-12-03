@@ -158,7 +158,7 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
        setWarnings(['Import terminé côté serveur malgré la perte de réponse : '+state.nombre_integrees+' opération(s) intégrée(s), '+state.nombre_ignorees+' doublon(s) ignoré(s).'])
        setError('');onImported()
      }else{
-       setError(`Échec pendant ${phase}${detail?` : ${detail}`:''}. L’intégration est atomique : aucune transaction partielle n’a été conservée. Tu peux réessayer cet import préparé sans créer de doublons.`)
+       setError(`Échec pendant ${phase}${detail?` : ${detail}`:''}. L’intégration est atomique : aucune intégration partielle n’est conservée. Tu peux relancer l’action ; le serveur vérifiera l’état et ne créera pas de doublons.`)
      }
    }finally{setBusy(false)}
  }
