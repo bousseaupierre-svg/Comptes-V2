@@ -137,6 +137,7 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
      const {data:result,error:rpcError}=await supabase.rpc('integrer_import_atomique',{
        p_import_id:importId,
        p_matches:matches,
+       p_assignments:rows.map(x=>({import_ligne_id:x.lineId,compte_id:x.accountId})),
        p_balances:balanceSnapshots.map(x=>({compte_id:x.accountId,date_solde:x.date,solde:x.balance}))
      })
      if(rpcError)throw rpcError
