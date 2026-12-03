@@ -153,3 +153,26 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 .internal-transfer-tag{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin-top:4px;padding:3px 7px;border-radius:6px;background:#eef3fb;color:#526b91;font-size:9px;font-weight:700;overflow-wrap:anywhere}.internal-transfer-detail{margin:8px 0;padding:10px 12px;border-radius:9px;background:#eef3fb;color:#526b91;font-size:11px;line-height:1.5}
 
 /* Publication des corrections Placements */
+
+
+/* Gestion hiérarchique des catégories et des règles (parcours V1) */
+.category-management-list{display:flex;flex-direction:column;gap:9px;margin-top:16px}
+.category-management-card{border:1px solid var(--border,#e5e7eb);border-radius:12px;background:var(--surface,#fff);overflow:hidden}
+.category-management-heading{display:flex;align-items:center;gap:9px;padding:12px 14px;min-width:0}
+.category-expand{width:30px;height:30px;display:grid;place-items:center;flex:none;border:0;border-radius:8px;background:var(--surface-muted,#f6f7f9);color:inherit;cursor:pointer}
+.category-management-title{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.category-management-title b{font-size:13px;color:var(--text,#26364d)}
+.category-management-title small,.category-management-child small{font-size:10px;color:var(--muted,#64748b)}
+.category-management-heading>input{flex:1;min-width:0}
+.category-management-children{padding:0 14px 12px 52px}
+.category-management-child{display:flex;align-items:center;gap:6px;min-height:40px;border-top:1px solid var(--border,#edf0f5);font-size:12px}
+.category-management-child>span{flex:1;min-width:0}
+.category-add-sub{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--border,#edf0f5)}
+.category-add-sub input{flex:1;min-width:0}
+.category-rule-card{align-items:flex-start}
+.category-rule-card>div:first-child{flex:1;min-width:0}
+.category-rule-card small{display:block;margin-top:4px;line-height:1.5}
+.category-rule-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;margin-right:8px}
+.category-rule-edit label{min-width:0}
+.category-rule-edit input,.category-rule-edit select{width:100%;min-width:0}
+@media(max-width:600px){.category-management-children{padding-left:30px}.category-add-sub{flex-direction:column}.category-add-sub button{justify-content:center}.category-rule-edit{grid-template-columns:1fr}}
