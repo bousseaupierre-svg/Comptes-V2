@@ -1,9 +1,11 @@
 -- Import bancaire : intégration transactionnelle et idempotente.
--- Toutes les écritures métier d'un import sont exécutées dans une seule transaction PostgreSQL.
+-- Toutes les écritures métier d'un import sont exécutées dans une seule transaction.
+drop function if exists public.integrer_import_atomique(uuid, jsonb, jsonb);
 
 create or replace function public.integrer_import_atomique(
   p_import_id uuid,
   p_matches jsonb default '[]'::jsonb,
+  p_assignments jsonb default '[]'::jsonb,
   p_balances jsonb default '[]'::jsonb
 )
 returns jsonb
@@ -15,6 +17,7 @@ declare
   v_import public.imports%rowtype;
   v_user_id uuid := auth.uid();
   v_total integer;
+  v_assignment_count integer;
   v_integrated integer;
   v_ignored integer;
   v_balance jsonb;
@@ -44,6 +47,7 @@ begin
     raise exception 'Droits administrateur requis pour ce foyer.';
   end if;
 
+  -- Un appel répété après perte de réponse ne rejoue jamais les écritures.
   if v_import.statut = 'valide' then
     return jsonb_build_object(
       'statut', 'valide',
@@ -58,8 +62,9 @@ begin
   end if;
 
   if jsonb_typeof(coalesce(p_matches, '[]'::jsonb)) <> 'array'
+     or jsonb_typeof(coalesce(p_assignments, '[]'::jsonb)) <> 'array'
      or jsonb_typeof(coalesce(p_balances, '[]'::jsonb)) <> 'array' then
-    raise exception 'Les rapprochements et soldes doivent être transmis sous forme de listes.';
+    raise exception 'Les rapprochements, affectations et soldes doivent être transmis sous forme de listes.';
   end if;
 
   select count(*) into v_total
@@ -79,15 +84,49 @@ begin
     raise exception 'Certaines lignes ne sont pas dans l’état « à vérifier ». Aucun changement effectué.';
   end if;
 
+  v_assignment_count := jsonb_array_length(coalesce(p_assignments, '[]'::jsonb));
+  if v_assignment_count <> v_total then
+    raise exception 'Affectations incomplètes : % compte(s) renseigné(s) pour % ligne(s).', v_assignment_count, v_total;
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(coalesce(p_assignments, '[]'::jsonb)) a
+    group by (a->>'import_ligne_id')
+    having count(*) > 1
+  ) then
+    raise exception 'Une ligne d’import ne peut recevoir qu’un seul compte.';
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(coalesce(p_assignments, '[]'::jsonb)) a
+    left join public.imports_lignes l
+      on l.id = (a->>'import_ligne_id')::uuid
+     and l.import_id = p_import_id
+     and l.foyer_id = v_import.foyer_id
+    left join public.comptes c
+      on c.id = (a->>'compte_id')::uuid
+     and c.foyer_id = v_import.foyer_id
+    where l.id is null or c.id is null
+  ) then
+    raise exception 'Une affectation référence une ligne ou un compte qui ne dépend pas de ce foyer.';
+  end if;
+
+  update public.imports_lignes l
+  set compte_id = (a->>'compte_id')::uuid
+  from jsonb_array_elements(coalesce(p_assignments, '[]'::jsonb)) a
+  where l.id = (a->>'import_ligne_id')::uuid
+    and l.import_id = p_import_id
+    and l.foyer_id = v_import.foyer_id;
+
   if exists (
     select 1
     from public.imports_lignes l
-    left join public.comptes c
-      on c.id = l.compte_id and c.foyer_id = l.foyer_id
     where l.import_id = p_import_id
       and l.foyer_id = v_import.foyer_id
       and (
-        l.compte_id is null or c.id is null
+        l.compte_id is null
         or l.date_operation is null
         or nullif(btrim(l.libelle_original), '') is null
         or l.montant is null
@@ -122,6 +161,15 @@ begin
     where l.id is null or t.id is null
   ) then
     raise exception 'Un rapprochement ne correspond pas à une transaction existante du même compte, de la même date et du même montant.';
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(coalesce(p_matches, '[]'::jsonb)) m
+    group by (m->>'transaction_candidate_id')
+    having count(*) > 1
+  ) then
+    raise exception 'Une transaction existante ne peut être rapprochée qu’une seule fois dans cet import.';
   end if;
 
   v_matches := jsonb_array_length(coalesce(p_matches, '[]'::jsonb));
@@ -173,6 +221,7 @@ begin
   get diagnostics v_integrated = row_count;
   v_ignored := v_matches;
 
+  -- Les soldes et les opérations sont validés ensemble : une erreur annule tout.
   for v_balance in
     select value from jsonb_array_elements(coalesce(p_balances, '[]'::jsonb))
   loop
@@ -257,5 +306,6 @@ begin
 end;
 $function$;
 
-revoke all on function public.integrer_import_atomique(uuid, jsonb, jsonb) from public, anon;
-grant execute on function public.integrer_import_atomique(uuid, jsonb, jsonb) to authenticated;
+revoke all on function public.integrer_import_atomique(uuid, jsonb, jsonb, jsonb) from public, anon;
+grant execute on function public.integrer_import_atomique(uuid, jsonb, jsonb, jsonb) to authenticated;
+notify pgrst, 'reload schema';
