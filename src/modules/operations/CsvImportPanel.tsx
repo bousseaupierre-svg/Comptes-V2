@@ -101,7 +101,7 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    }
    phase='enregistrement des doublons potentiels';
    const matches=prepared.filter(x=>x.duplicateId&&x.lineId).map(x=>({foyer_id:foyerId,import_ligne_id:x.lineId,transaction_candidate_id:x.duplicateId,ecart_jours:dayDistance(x.date,x.duplicateDate??x.date),ecart_montant:0,score:1,motifs:['libelle_identique','montant_identique','date_dans_17_jours'],statut:'a_verifier'}))
-   if(matches.length){const {error:de}=await supabase.from('rapprochements_doublons').insert(matches);if(de)throw de}
+   if(matches.length){for(let i=0;i<matches.length;i+=100){const {error:de}=await supabase.from('rapprochements_doublons').insert(matches.slice(i,i+100));if(de)throw de}}
    const duplicateIds=prepared.filter(x=>x.duplicateId).map(x=>x.lineId).filter(Boolean) as string[]
    if(duplicateIds.length){const {error:le}=await supabase.from('imports_lignes').update({statut:'doublon_potentiel',anomalie:'Correspondance possible à moins de 17 jours'}).in('id',duplicateIds);if(le)throw le}
    phase='intégration des opérations dans les transactions';
