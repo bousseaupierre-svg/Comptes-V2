@@ -29,6 +29,8 @@ function excelDate(value: unknown): string {
 }
 function excelAmount(value: unknown): number { if (value === null || value === undefined || String(value).trim() === '') return 0; if (typeof value === 'number' && Number.isFinite(value)) return value; const raw=String(value).trim().replace(/[€\s\u00a0\u202f]/g,'').replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.'); return /^[+-]?\d+(?:\.\d+)?$/.test(raw)?Number(raw):Number.NaN }
 function accountNumber(value: unknown): string { const digits=String(value??'').replace(/[^0-9]/g,''); return digits.length>=16 ? digits.slice(-16,-11)+' '+digits.slice(-11) : '' }
+// Compare calendar days in UTC to avoid daylight-saving changes creating fractional day gaps.
+const dayDistance = (a: string, b: string) => Math.round(Math.abs(Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/86400000)
 function parseXlsx(buffer: ArrayBuffer, accounts: Account[]) {
  const wb=XLSX.read(buffer,{type:'array',cellDates:true})
  const summaryName=wb.SheetNames.find(x=>x.trim().toLocaleLowerCase('fr')==='vos comptes')
@@ -95,10 +97,10 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
      const excelCoverageStart=priorLines?.[0]?.date_operation
      const existing:{id:string;date_operation:string;libelle:string;montant:number}[]=[]
      if(excelCoverageStart){for(let from=0;;from+=1000){const {data:page,error:ee}=await supabase.from('transactions').select('id,date_operation,libelle,montant').eq('foyer_id',foyerId).eq('compte_id',accountId).is('archived_at',null).gte('date_operation',excelCoverageStart).lte('date_operation',end.toISOString().slice(0,10)).order('id').range(from,from+999);if(ee)throw ee;existing.push(...(page??[]));if((page??[]).length<1000)break}}
-     const usedExisting=new Set<string>();for(const p of group){const dup=existing.find(t=>!usedExisting.has(t.id)&&Math.abs(Number(t.montant)-p.amount)<0.011&&normalize(t.libelle)===normalize(p.label)&&Math.abs((new Date(t.date_operation+'T12:00:00').getTime()-new Date(p.date+'T12:00:00').getTime())/86400000)<=17);if(dup)usedExisting.add(dup.id);prepared.push({...p,duplicateId:dup?.id,duplicateDate:dup?.date_operation})}
+     const usedExisting=new Set<string>();for(const p of group){const dup=existing.find(t=>!usedExisting.has(t.id)&&Math.abs(Number(t.montant)-p.amount)<0.011&&normalize(t.libelle)===normalize(p.label)&&dayDistance(t.date_operation,p.date)<=17);if(dup)usedExisting.add(dup.id);prepared.push({...p,duplicateId:dup?.id,duplicateDate:dup?.date_operation})}
    }
    phase='enregistrement des doublons potentiels';
-   const matches=prepared.filter(x=>x.duplicateId&&x.lineId).map(x=>({foyer_id:foyerId,import_ligne_id:x.lineId,transaction_candidate_id:x.duplicateId,ecart_jours:Math.abs((new Date(x.date+'T12:00:00').getTime()-new Date((x.duplicateDate??x.date)+'T12:00:00').getTime())/86400000),ecart_montant:0,score:1,motifs:['libelle_identique','montant_identique','date_dans_17_jours'],statut:'a_verifier'}))
+   const matches=prepared.filter(x=>x.duplicateId&&x.lineId).map(x=>({foyer_id:foyerId,import_ligne_id:x.lineId,transaction_candidate_id:x.duplicateId,ecart_jours:dayDistance(x.date,x.duplicateDate??x.date),ecart_montant:0,score:1,motifs:['libelle_identique','montant_identique','date_dans_17_jours'],statut:'a_verifier'}))
    if(matches.length){const {error:de}=await supabase.from('rapprochements_doublons').insert(matches);if(de)throw de}
    const duplicateIds=prepared.filter(x=>x.duplicateId).map(x=>x.lineId).filter(Boolean) as string[]
    if(duplicateIds.length){const {error:le}=await supabase.from('imports_lignes').update({statut:'doublon_potentiel',anomalie:'Correspondance possible à moins de 17 jours'}).in('id',duplicateIds);if(le)throw le}
