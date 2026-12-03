@@ -80,9 +80,10 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    const {data:imp,error:ie}=await supabase.from('imports').insert({foyer_id:foyerId,compte_id:null,nom_fichier:file.name,empreinte_fichier:file.name+'|'+file.size+'|'+file.lastModified,format:isXlsx?'xlsx':'csv',statut:'prepare',date_debut:dates[0],date_fin:dates[dates.length-1],nombre_lignes:parsed.length,nombre_ignorees:0,nombre_anomalies:0,created_by:userId}).select('id').single()
    if(ie)throw ie
    const payload=parsed.map((p,i)=>({foyer_id:foyerId,import_id:imp.id,numero_ligne:i+1,compte_id:p.accountId||null,donnees_brutes:p.raw,donnees_normalisees:{date_operation:p.date,libelle:p.label,montant:p.amount,compte_id:p.accountId},date_operation:p.date,libelle_original:p.label,libelle_normalise:normalize(p.label),montant:p.amount,empreinte_ligne:normalize(p.label)+'|'+p.date+'|'+p.amount,statut:'a_verifier'}))
-   const {data:lines,error:le}=await supabase.from('imports_lignes').insert(payload).select('id,numero_ligne')
-   if(le)throw le
-   setRows(parsed.map((p,i)=>({...p,lineId:lines?.find(x=>x.numero_ligne===i+1)?.id})));setImportId(imp.id);setStage('preview')
+   const lines:{id:string;numero_ligne:number}[]=[]
+   for(let i=0;i<payload.length;i+=500){const {data:batch,error:le}=await supabase.from('imports_lignes').insert(payload.slice(i,i+500)).select('id,numero_ligne');if(le)throw le;lines.push(...(batch??[]))}
+   if(lines.length!==payload.length)throw new Error('Toutes les lignes préparées n’ont pas reçu leur identifiant. Relance la préparation du fichier.')
+   setRows(parsed.map((p,i)=>({...p,lineId:lines.find(x=>x.numero_ligne===i+1)?.id})));setImportId(imp.id);setStage('preview')
  }catch(e){setError(e instanceof Error?e.message:'Erreur de lecture ou de préparation du fichier')}finally{setBusy(false)}}
  async function integrate(){if(!supabase||!importId)return;if(rows.some(x=>!x.accountId)){setError('Sélectionne un compte pour chaque opération.');return}setBusy(true);setError('');try{
    let integrated=0,duplicates=0
