@@ -79,11 +79,19 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    const fileFingerprint=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('')
    const {data:previousImport,error:previousImportError}=await supabase.from('imports').select('id,statut').eq('foyer_id',foyerId).eq('empreinte_fichier',fileFingerprint).neq('statut','annule').maybeSingle()
    if(previousImportError)throw previousImportError
-   if(previousImport)throw new Error('Ce fichier a déjà été importé (import '+previousImport.id+'). Aucun changement effectué.')
+   if(previousImport&&previousImport.statut!=='prepare')throw new Error('Ce fichier a déjà été intégré (import '+previousImport.id+'). Aucun changement effectué.')
    let parsed:Parsed[]=[]
    if(isXlsx){const result=parseXlsx(fileBytes,accounts);parsed=result.parsed;setBalanceSnapshots(result.balances);const notes:string[]=[];if(result.unmatched.length)notes.push(result.unmatched.length+' compte(s) du classeur non reconnu(s) et ignoré(s) : '+result.unmatched.join(', '));if(result.missingSheets.length)notes.push('Onglet(s) de compte manquant(s) : '+result.missingSheets.join(', '));notes.push(result.matchedCount+' compte(s) reconnu(s) automatiquement.');setWarnings(notes)}
    else {parsed=parseCsv(new TextDecoder().decode(fileBytes)).map(p=>({...p,accountId:accounts[0]?.id??''}))}
    if(!parsed.length)throw new Error('Aucune opération exploitable dans ce fichier.')
+   if(previousImport){
+     const {data:savedLines,error:savedError}=await supabase.from('imports_lignes').select('id,numero_ligne,statut,compte_id').eq('foyer_id',foyerId).eq('import_id',previousImport.id).order('numero_ligne',{ascending:true})
+     if(savedError)throw savedError
+     if((savedLines??[]).length!==parsed.length)throw new Error('Un import préparé existe déjà, mais ses lignes sources sont incomplètes ('+(savedLines??[]).length+'/'+parsed.length+'). Aucune opération n’a été intégrée.')
+     if((savedLines??[]).some(x=>x.statut!=='a_verifier'))throw new Error('Cet import préparé contient des lignes déjà traitées. Recharge la page et vérifie son état avant de continuer.')
+     setRows(parsed.map((p,i)=>({...p,accountId:savedLines![i].compte_id||p.accountId,lineId:savedLines![i].id})))
+     setImportId(previousImport.id);setStage('preview');return
+   }
    const dates=parsed.map(x=>x.date).sort()
    const {data:imp,error:ie}=await supabase.from('imports').insert({foyer_id:foyerId,compte_id:null,nom_fichier:file.name,empreinte_fichier:fileFingerprint,format:isXlsx?'xlsx':'csv',statut:'prepare',date_debut:dates[0],date_fin:dates[dates.length-1],nombre_lignes:parsed.length,nombre_ignorees:0,nombre_anomalies:0,created_by:userId}).select('id').single()
    if(ie)throw ie
@@ -93,31 +101,66 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    if(lines.length!==payload.length)throw new Error('Toutes les lignes préparées n’ont pas reçu leur identifiant. Relance la préparation du fichier.')
    setRows(parsed.map((p,i)=>({...p,lineId:lines.find(x=>x.numero_ligne===i+1)?.id})));setImportId(imp.id);setStage('preview')
  }catch(e){const err=e as {message?:string;details?:string;hint?:string;code?:string};const detail=[err?.message,err?.details,err?.hint,err?.code?`Code ${err.code}`:''].filter(Boolean).join(' — ');setError(detail|| (typeof e==='string'?e:'Erreur de lecture ou de préparation du fichier'))}finally{setBusy(false)}}
- async function integrate(){if(!supabase||!importId)return;if(rows.some(x=>!x.accountId)){setError('Sélectionne un compte pour chaque opération.');return}setBusy(true);setError('');let phase='préparation du rapprochement';try{
-   let integrated=0,duplicates=0
-   const prepared:Parsed[]=[]
-   for(const accountId of [...new Set(rows.map(x=>x.accountId))]){
-     const group=rows.filter(x=>x.accountId===accountId)
-     const existing:{id:string;date_operation:string;libelle:string;montant:number}[]=[]
-     for(let from=0;;from+=1000){const {data:page,error:ee}=await supabase.from('transactions').select('id,date_operation,libelle,montant').eq('foyer_id',foyerId).eq('compte_id',accountId).is('archived_at',null).order('date_operation',{ascending:true}).order('id').range(from,from+999);if(ee)throw ee;existing.push(...(page??[]));if((page??[]).length<1000)break}
-     const usedExisting=new Set<string>();for(const p of group){const dup=existing.find(t=>!usedExisting.has(t.id)&&Math.abs(Number(t.montant)-p.amount)<0.011&&normalize(t.libelle)===normalize(p.label)&&t.date_operation===p.date);if(dup)usedExisting.add(dup.id);prepared.push({...p,duplicateId:dup?.id,duplicateDate:dup?.date_operation})}
-   }
-   phase='enregistrement des doublons potentiels';
-   const matches=prepared.filter(x=>x.duplicateId&&x.lineId).map(x=>({foyer_id:foyerId,import_ligne_id:x.lineId,transaction_candidate_id:x.duplicateId,ecart_jours:dayDistance(x.date,x.duplicateDate??x.date),ecart_montant:0,score:1,motifs:['compte_identique','libelle_identique','montant_identique','date_operation_identique'],statut:'doublon_confirme'}))
-   if(matches.length){for(let i=0;i<matches.length;i+=100){const {error:de}=await supabase.from('rapprochements_doublons').insert(matches.slice(i,i+100));if(de)throw de}}
-   const duplicateIds=prepared.filter(x=>x.duplicateId).map(x=>x.lineId).filter(Boolean) as string[]
-   if(duplicateIds.length){for(let i=0;i<duplicateIds.length;i+=50){const {error:le}=await supabase.from('imports_lignes').update({statut:'ignoree',anomalie:'Doublon confirmé automatiquement : compte, date, libellé et montant identiques'}).in('id',duplicateIds.slice(i,i+50));if(le)throw le}}
-   phase='intégration des opérations dans les transactions';
-   const selected=prepared.filter(x=>!x.duplicateId&&x.lineId)
-   for(const accountId of [...new Set(selected.map(x=>x.accountId))]){const accountRows=selected.filter(x=>x.accountId===accountId);for(let i=0;i<accountRows.length;i+=100){const batch=accountRows.slice(i,i+100);const {error:te}=await supabase.from('transactions').insert(batch.map(x=>({foyer_id:foyerId,compte_id:x.accountId,import_ligne_id:x.lineId,date_operation:x.date,libelle:x.label,montant:x.amount,origine:'import',created_by:userId})));if(te)throw te;const ids=batch.map(x=>x.lineId);const {error:le}=await supabase.from('imports_lignes').update({statut:'integree',compte_id:accountId}).in('id',ids);if(le)throw le;integrated+=batch.length}}
-   phase='enregistrement des soldes des comptes';
-   for(const snapshot of balanceSnapshots){const {data:history,error:he}=await supabase.from('soldes_comptes').select('id,date_solde,version,est_courant').eq('foyer_id',foyerId).eq('compte_id',snapshot.accountId).order('date_solde',{ascending:false}).limit(200);if(he)throw he;const rows=history??[];const sameDate=rows.filter(x=>x.date_solde===snapshot.date);const previous=sameDate.find(x=>x.est_courant);if(sameDate.length&&!previous)continue;const version=previous?(Number(previous.version)||1)+1:1;const current=rows.find(x=>x.est_courant);const becomesCurrent=!current||snapshot.date>=current.date_solde;const {data:created,error:ce}=await supabase.from('soldes_comptes').insert({foyer_id:foyerId,compte_id:snapshot.accountId,date_solde:snapshot.date,solde:snapshot.balance,origine:'import',version,solde_precedent_id:previous?.id??null,est_courant:false,created_by:userId,commentaire:'Import du relevé '+(file?.name??'Excel')}).select('id').single();if(ce)throw ce;if(becomesCurrent){if(current&&current.id!==previous?.id){const {error:de}=await supabase.from('soldes_comptes').update({est_courant:false}).eq('id',current.id);if(de)throw de}}else{const {error:ue}=await supabase.from('soldes_comptes').update({est_courant:false}).eq('id',created.id);if(ue)throw ue}}
-   phase='finalisation de l’import';
-   for(const x of prepared.filter(x=>x.duplicateId&&x.lineId)){const {error:le}=await supabase.from('imports_lignes').update({compte_id:x.accountId}).eq('id',x.lineId);if(le)throw le}
-   duplicates=prepared.length-integrated
-   const {error:ue}=await supabase.from('imports').update({statut:'valide',nombre_integrees:integrated,nombre_ignorees:duplicates,valide_par:userId,valide_at:new Date().toISOString()}).eq('id',importId);if(ue)throw ue
-   setRows(prepared);setStage('done');onImported()
- }catch(e){const err=e as {message?:string;details?:string;hint?:string;code?:string};const detail=[err?.message,err?.details,err?.hint,err?.code?`Code ${err.code}`:''].filter(Boolean).join(' — ');setError(`Échec pendant ${phase}${detail?` : ${detail}`:' (aucun détail technique renvoyé)'}`)}finally{setBusy(false)}}
+ async function integrate(){
+   if(!supabase||!importId)return
+   if(rows.some(x=>!x.accountId)){setError('Sélectionne un compte pour chaque opération.');return}
+   if(rows.some(x=>!x.lineId)){setError('Certaines lignes sources sont incomplètes. Recharge l’import avant de continuer.');return}
+   setBusy(true);setError('')
+   let prepared:Parsed[]=[]
+   let phase='préparation des rapprochements'
+   try{
+     for(const accountId of [...new Set(rows.map(x=>x.accountId))]){
+       const group=rows.filter(x=>x.accountId===accountId)
+       const existing:{id:string;date_operation:string;libelle:string;montant:number}[]=[]
+       for(let from=0;;from+=1000){
+         const {data:page,error:ee}=await supabase.from('transactions').select('id,date_operation,libelle,montant').eq('foyer_id',foyerId).eq('compte_id',accountId).is('archived_at',null).order('date_operation',{ascending:true}).order('id').range(from,from+999)
+         if(ee)throw ee
+         existing.push(...(page??[]))
+         if((page??[]).length<1000)break
+       }
+       const usedExisting=new Set<string>()
+       for(const p of group){
+         const dup=existing.find(t=>!usedExisting.has(t.id)&&Math.abs(Number(t.montant)-p.amount)<0.011&&normalize(t.libelle)===normalize(p.label)&&t.date_operation===p.date)
+         if(dup)usedExisting.add(dup.id)
+         prepared.push({...p,duplicateId:dup?.id,duplicateDate:dup?.date_operation})
+       }
+     }
+     const matches=prepared.filter(x=>x.duplicateId&&x.lineId).map(x=>({
+       import_ligne_id:x.lineId,
+       transaction_candidate_id:x.duplicateId,
+       ecart_jours:dayDistance(x.date,x.duplicateDate??x.date),
+       ecart_montant:0,
+       score:1,
+       motifs:['compte_identique','libelle_identique','montant_identique','date_operation_identique']
+     }))
+     phase='intégration atomique dans la base'
+     const {data:result,error:rpcError}=await supabase.rpc('integrer_import_atomique',{
+       p_import_id:importId,
+       p_matches:matches,
+       p_balances:balanceSnapshots.map(x=>({compte_id:x.accountId,date_solde:x.date,solde:x.balance}))
+     })
+     if(rpcError)throw rpcError
+     const integrated=Number(result?.nombre_integrees??(prepared.length-matches.length))
+     const duplicates=Number(result?.nombre_ignorees??matches.length)
+     setRows(prepared);setStage('done')
+     setError('')
+     onImported()
+     if(result?.deja_integre)setWarnings(['Cet import avait déjà été intégré : aucune seconde écriture n’a été effectuée.'])
+     else setWarnings(['Import sécurisé : '+integrated+' opération(s) intégrée(s), '+duplicates+' doublon(s) ignoré(s).'])
+   }catch(e){
+     const err=e as {message?:string;details?:string;hint?:string;code?:string}
+     const detail=[err?.message,err?.details,err?.hint,err?.code?`Code ${err.code}`:''].filter(Boolean).join(' — ')
+     // Si la réponse réseau a été perdue après le commit, le statut final permet de reconnaître le succès.
+     const {data:state}=await supabase.from('imports').select('statut,nombre_integrees,nombre_ignorees').eq('id',importId).maybeSingle()
+     if(state?.statut==='valide'){
+       setRows(prepared.length?prepared:rows);setStage('done')
+       setWarnings(['Import terminé côté serveur malgré la perte de réponse : '+state.nombre_integrees+' opération(s) intégrée(s), '+state.nombre_ignorees+' doublon(s) ignoré(s).'])
+       setError('');onImported()
+     }else{
+       setError(`Échec pendant ${phase}${detail?` : ${detail}`:''}. L’intégration est atomique : aucune transaction partielle n’a été conservée. Tu peux réessayer cet import préparé sans créer de doublons.`)
+     }
+   }finally{setBusy(false)}
+ }
  return <div className="surface module-form"><div className="surface-heading"><div><h2>Importer des opérations Excel ou CSV</h2><p>Les classeurs bancaires V1 sont reconnus automatiquement grâce à « Vos comptes » et aux onglets « Cpt [numéro] ». Les CSV restent acceptés. Les doublons sont rapprochés automatiquement sans fenêtre temporelle fixe : compte, date, libellé et montant doivent correspondre. Les lignes d’un même fichier restent toujours distinctes.</p></div><button className="secondary-action" type="button" onClick={onClose}>Fermer</button></div>{error&&<div className="error-box">{error}</div>}
  {stage==='select'&&<><label>Fichier Excel ou CSV<input type="file" onChange={e=>setFile(e.target.files?.[0]??null)}/></label><div className="modal-actions"><button className="primary-action" type="button" disabled={!file||busy} onClick={()=>void prepare()}><FileUp size={15}/> {busy?'Analyse…':'Charger et analyser le fichier'}</button></div></>}
  {stage==='preview'&&<>{warnings.length>0&&<div className="notice-box">{warnings.map((w,i)=><p key={i}>{w}</p>)}</div>}<div className="modal-actions"><button className="secondary-action" type="button" onClick={onClose}>Annuler</button><button className="primary-action" type="button" disabled={busy||!rows.length||rows.some(x=>!x.accountId)} onClick={()=>void integrate()}><CheckCircle2 size={15}/> Répartir et intégrer {rows.length} opération(s)</button></div><div className="metrics-grid"><article className="metric-card"><span className="metric-label">Lignes détectées</span><strong className="metric-value">{rows.length}</strong></article><article className="metric-card"><span className="metric-label">Comptes utilisés</span><strong className="metric-value">{new Set(rows.map(x=>x.accountId).filter(Boolean)).size}</strong></article><article className="metric-card"><span className="metric-label">Soldes du relevé</span><strong className="metric-value">{balanceSnapshots.length}</strong></article></div><div className="operation-list">{ordered.map((r,i)=><article className="operation-row" key={r.lineId??i}><div className="operation-date">{r.date}</div><div className="operation-main"><b>{r.label}</b><small>{r.duplicateId?'Doublon confirmé et ignoré · transaction du '+r.duplicateDate:(accounts.find(a=>a.id===r.accountId)?.nom??'Compte à affecter')}</small><select aria-label={'Compte pour '+r.label} value={r.accountId} onChange={e=>setRows(old=>old.map(x=>x.lineId===r.lineId?{...x,accountId:e.target.value}:x))}><option value="">Choisir un compte</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.nom}</option>)}</select></div><strong>{new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(r.amount)}</strong></article>)}</div></>}
