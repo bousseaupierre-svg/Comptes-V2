@@ -27,7 +27,7 @@ function excelDate(value: unknown): string {
  if (typeof value === 'number' && Number.isFinite(value)) { const d=XLSX.SSF.parse_date_code(value); if(d) return [d.y,String(d.m).padStart(2,'0'),String(d.d).padStart(2,'0')].join('-') }
  return dateValue(String(value??''))
 }
-function excelAmount(value: unknown): number { if (typeof value === 'number' && Number.isFinite(value)) return value; return amountValue(String(value??'')) }
+function excelAmount(value: unknown): number { if (value === null || value === undefined || String(value).trim() === '') return 0; if (typeof value === 'number' && Number.isFinite(value)) return value; const raw=String(value).trim().replace(/[€\\s\\u00a0\\u202f]/g,'').replace(/\\.(?=\\d{3}(?:\\D|$))/g,'').replace(',','.'); return /^[+-]?\\d+(?:\\.\\d+)?$/.test(raw)?Number(raw):Number.NaN }
 function accountNumber(value: unknown): string { const digits=String(value??'').replace(/[^0-9]/g,''); return digits.length>=16 ? digits.slice(-16,-11)+' '+digits.slice(-11) : '' }
 function parseXlsx(buffer: ArrayBuffer, accounts: Account[]) {
  const wb=XLSX.read(buffer,{type:'array',cellDates:true})
