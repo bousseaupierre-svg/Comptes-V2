@@ -195,3 +195,6 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 @media(max-width:600px){.operation-add-subcategory{flex-direction:column}.operation-add-subcategory button{justify-content:center}}
 
 .operation-category-tag{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin-top:4px;padding:3px 7px;border-radius:6px;background:#eef3fb;color:#526b91;font-size:9px;font-weight:700;overflow-wrap:anywhere}.operation-category-tag.uncategorized{background:#fff1dc;color:#a76513}
+
+.month-navigator{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 4px 0 0}.month-navigator strong{min-width:145px;text-align:center;text-transform:capitalize;font-size:13px;font-weight:800;color:#35465f}.month-navigator .icon-btn{width:36px;height:36px;cursor:pointer}.month-navigator .icon-btn:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:700px){.month-navigator{width:100%;justify-content:center;margin-bottom:4px}.month-navigator strong{min-width:170px}}
