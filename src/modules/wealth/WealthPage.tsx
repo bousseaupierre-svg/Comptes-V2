@@ -4,7 +4,7 @@ import { supabase } from '../../../supabase'
 
 type OwnerShare = { id: string; nom: string; quote_part: number }
 type Account = { id: string; nom: string; typeCode?: string; configuration?: Record<string, unknown> | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
-type Property = { id: string; nom: string; compte_id: string | null; notes: string | null }
+type Property = { id: string; nom: string; compte_id: string | null; notes: string | null; date_acquisition: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
 type Loan = { id: string; bien_id: string; compte_id?: string | null; nom: string; archived_at?: string | null; crd_note?: number }
 type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
@@ -42,7 +42,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     if (!supabase) return
     setBusy(true); setError('')
     const [p, v, l, ph, a, fo, ft] = await Promise.all([
-      supabase.from('biens_immobiliers').select('id,nom,compte_id,notes').eq('foyer_id', foyerId).is('archived_at', null),
+      supabase.from('biens_immobiliers').select('id,nom,compte_id,notes,date_acquisition').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).order('date_valorisation', { ascending: true }),
@@ -109,7 +109,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const history = useMemo<HistoryRow[]>(() => {
     const excludedAccountIds = new Set([...properties.map(x=>x.compte_id), ...loans.map(x=>x.compte_id).filter(Boolean) as string[]])
     const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !excludedAccountIds.has(a.id) && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
-    const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...assetHistory.map(x => x.date_valorisation), ...fiscalOperations.map(x=>x.date_operation), ...fiscalTreatments.map(x=>x.date_traitement), ...loanHistory.map(x => x.date_echeance)].sort()
+    const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...assetHistory.map(x => x.date_valorisation), ...fiscalOperations.map(x=>x.date_operation), ...fiscalTreatments.map(x=>x.date_traitement), ...loanHistory.map(x => x.date_echeance), ...properties.map(x => x.date_acquisition).filter((x): x is string => !!x)].sort()
     if (!dates.length) return []
     const first = new Date(dates[0] + 'T12:00:00'); first.setDate(1)
     const now = new Date(); now.setDate(1)
@@ -130,6 +130,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         return sum + (account.typeCode === 'compte_crypto' || account.typeCode === 'investissement_prive' && month === currentMonth || !snapshot ? Math.max(balance, positions, initialInvestment) : balance)
       }, 0)
       const realEstate = properties.reduce((sum, property) => {
+        if (property.date_acquisition && month < property.date_acquisition.slice(0, 7)) return sum
         const dedicated = latestBefore(propertyHistory, 'bien_id', 'date_valorisation', property.id, end)
         const linkedAsset = assets.find(x => x.compte_id === property.compte_id)
         const linkedValue = linkedAsset ? latestBefore(assetHistory, 'actif_id', 'date_valorisation', linkedAsset.id, end) : null
@@ -211,7 +212,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       <article className="metric-card"><div className="metric-icon blue"><Building2 size={18}/></div><span className="metric-label">Immobilier</span><strong className="metric-value">{eur(model.realEstateTotal)}</strong><small>{model.propertyCount} bien(s), valorisations disponibles</small></article>
       <article className="metric-card"><div className="metric-icon orange"><Landmark size={18}/></div><span className="metric-label">Capital restant dû</span><strong className="metric-value">− {eur(model.debtTotal)}</strong><small>{model.loanCount} prêt(s), dernière échéance passée</small></article>
     </section>
-    <section className="surface"><div className="surface-heading"><div><h2>Évolution du patrimoine {view === 'gross' ? 'brut' : 'net'}</h2><p>Historique mensuel des soldes, actifs valorisés et capitaux restant dus.</p></div></div>{history.length > 1 ? <div className="wealth-chart"><div className="chart-scale"><span>{eur(Math.max(...history.map(p=>view==='gross'?p.gross:p.net)))}</span><span>{eur((Math.max(...history.map(p=>view==='gross'?p.gross:p.net))+Math.min(...history.map(p=>view==='gross'?p.gross:p.net)))/2)}</span><span>{eur(Math.min(...history.map(p=>view==='gross'?p.gross:p.net)))}</span></div><svg viewBox="0 0 640 190" role="img" aria-label={'Courbe historique du patrimoine ' + view}><polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={history.map((p, i) => { const vals = history.map(x => view === 'gross' ? x.gross : x.net); const min = Math.min(...vals), max = Math.max(...vals), x = 18 + i * 604 / (history.length - 1), y = 162 - ((view === 'gross' ? p.gross : p.net) - min) / (max - min || 1) * 132; return x + ',' + y }).join(' ')}/></svg><div className="chart-labels"><span>{history[0].month}</span><b>{eur(view === 'gross' ? history[history.length - 1].gross : history[history.length - 1].net)}</b><span>{history[history.length - 1].month}</span></div></div> : <div className="empty-state">Historique insuffisant pour tracer une évolution mensuelle.</div>}</section>
+    <section className="surface"><div className="surface-heading"><div><h2>Évolution du patrimoine {view === 'gross' ? 'brut' : 'net'}</h2><p>Historique mensuel des soldes, actifs valorisés et capitaux restant dus.</p></div></div>{history.length > 1 ? <div className="wealth-chart wealth-axis-chart"><div className="wealth-y-axis">{[0,1,2,3,4].map(t=>{const vals=history.map(x=>view==='gross'?x.gross:x.net),min=Math.min(0,...vals),max=Math.max(...vals),value=max-(max-min)*t/4;return <span key={t}>{eur(value)}</span>})}</div><div className="wealth-plot"><svg viewBox="0 0 640 210" role="img" aria-label={'Courbe historique du patrimoine ' + view} preserveAspectRatio="none">{[0,1,2,3,4].map(t=><line key={t} x1="0" x2="640" y1={12+t*43} y2={12+t*43} stroke="currentColor" opacity=".18" strokeDasharray="3 4"/>)}<polyline fill="none" stroke="#315f91" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={history.map((p,i)=>{const vals=history.map(x=>view==='gross'?x.gross:x.net),min=Math.min(0,...vals),max=Math.max(...vals),x=i*640/(history.length-1),y=12+((max-(view==='gross'?p.gross:p.net))/(max-min||1))*172;return x+','+y}).join(' ')}/></svg><div className="wealth-x-axis">{history.filter((_,i)=>i===0||i===history.length-1||i%Math.max(1,Math.ceil(history.length/6))===0).map(p=><span key={p.month}>{new Intl.DateTimeFormat('fr-FR',{month:'short',year:'2-digit'}).format(new Date(p.month+'-01T12:00:00'))}</span>)}</div></div></div> : <div className="empty-state">Historique insuffisant pour tracer une évolution mensuelle.</div>}</section>
     <section className="surface"><div className="surface-heading"><div><h2>Répartition par propriétaire</h2><p>Quotes-parts des comptes et des biens liés à un compte</p></div></div>
       {busy ? <div className="empty-state">Chargement…</div> : model.owners.length ? model.owners.map(o => <button type="button" className="data-card owner-detail-button" key={o.id} onClick={()=>setSelectedOwner(o.id)}><div><b>{o.name}</b><small>Actifs {eur(o.assets)} · Dettes {eur(o.debt)}</small></div><strong>{eur(o.assets - o.debt)}</strong><span>Voir le détail ›</span></button>) : <div className="empty-state">Aucune répartition disponible.</div>}
       <p className="muted">Les positions crypto sont consolidées avec leur solde sans double comptage. Les investissements privés sans valorisation récente utilisent leur montant initial enregistré.</p>
