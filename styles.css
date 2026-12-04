@@ -198,3 +198,18 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 
 .month-navigator{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 4px 0 0}.month-navigator strong{min-width:145px;text-align:center;text-transform:capitalize;font-size:13px;font-weight:800;color:#35465f}.month-navigator .icon-btn{width:36px;height:36px;cursor:pointer}.month-navigator .icon-btn:disabled{opacity:.35;cursor:not-allowed}
 @media(max-width:700px){.month-navigator{width:100%;justify-content:center;margin-bottom:4px}.month-navigator strong{min-width:170px}}
+
+/* Graphiques : échelle verticale à gauche, dates en bas, quadrillage horizontal */
+.wealth-axis-chart{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:stretch;padding:8px 0 2px}
+.wealth-y-axis{height:210px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;color:#8290a4;font-size:10px;font-variant-numeric:tabular-nums;padding:7px 0 27px;white-space:nowrap}
+.wealth-plot{min-width:0;display:grid;grid-template-rows:210px auto;gap:4px}
+.wealth-plot svg{width:100%;height:210px;display:block;overflow:visible}
+.wealth-x-axis{display:flex;justify-content:space-between;gap:5px;color:#8290a4;font-size:9px;white-space:nowrap}
+.analysis-axis-chart{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:stretch}
+.analysis-y-axis{height:180px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;padding:0 0 24px;color:#8290a4;font-size:10px;white-space:nowrap}
+.analysis-plot{position:relative;min-width:0}
+.analysis-grid-lines{position:absolute;inset:0 0 24px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+.analysis-grid-lines i{display:block;border-top:1px solid #dfe5ed}
+.analysis-plot .trend-chart{position:relative;z-index:1}
+.analysis-plot .trend-bars{background:transparent}
+@media(max-width:560px){.wealth-axis-chart,.analysis-axis-chart{grid-template-columns:76px minmax(0,1fr);gap:6px}.wealth-y-axis,.analysis-y-axis{font-size:8px}.wealth-x-axis{font-size:7px;letter-spacing:-.3px}.wealth-plot,.wealth-plot svg{height:180px}.wealth-plot{grid-template-rows:180px auto}.wealth-y-axis{height:180px}.analysis-y-axis{height:140px}}
