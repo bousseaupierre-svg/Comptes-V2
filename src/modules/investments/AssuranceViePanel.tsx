@@ -72,4 +72,3 @@ export default function AssuranceViePanel({foyerId,userId,account,accounts,onTab
   {showAdd&&<div className="modal-backdrop" onClick={()=>setShowAdd(false)}><form className="modal-card" onClick={e=>e.stopPropagation()} onSubmit={addFund}><h2>Ajouter un fonds</h2><label>Nom du fonds<input required value={name} onChange={e=>setName(e.target.value)}/></label><label>Code ISIN (facultatif)<input value={isin} onChange={e=>setIsin(e.target.value)}/></label><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowAdd(false)}>Annuler</button><button className="primary-action" disabled={busy}>Ajouter</button></div></form></div>}
  </div>
 }
-function amountsTotal(draft:Record<string,string>){return Object.values(draft).reduce((s,x)=>s+Math.max(0,Number(x)||0),0)}
