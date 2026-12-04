@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
-import {Building2,RefreshCw,Plus,Pencil} from 'lucide-react'
+import {Building2,RefreshCw,Plus} from 'lucide-react'
 import {supabase} from '../../../supabase'
 type AccountOrder={id:string;ordre_affichage:number}
 type Property={id:string;nom:string;compte_id:string|null;type_bien:string;ville:string|null;mode_detention:string;statut:string;notes:string|null;date_acquisition:string|null;quote_part?:number}
