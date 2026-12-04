@@ -16,7 +16,7 @@ export default function AssuranceViePanel({foyerId,userId,account,accounts,onTab
   if(!supabase)return
   setError('')
   const [{data:a,error:ae},{data:v,error:ve},{data:cat,error:ce}]=await Promise.all([
-   supabase.from('actifs').select('id,nom,code_isin').eq('foyer_id',foyerId).eq('compte_id',account.id).eq('type_actif','assurance_vie').is('archived_at',null).order('nom'),
+   supabase.from('actifs').select('id,nom,code_isin').eq('foyer_id',foyerId).eq('compte_id',account.id).eq('type_actif','fonds').is('archived_at',null).order('nom'),
    supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,version,quantite').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false}),
    supabase.from('categories').select('id').eq('foyer_id',foyerId).ilike('nom','Assurance vie').is('archived_at',null).limit(1).maybeSingle()
   ])
@@ -52,7 +52,7 @@ export default function AssuranceViePanel({foyerId,userId,account,accounts,onTab
  }
  async function addFund(e:React.FormEvent){
   e.preventDefault();if(!supabase)return;setBusy(true);setError('')
-  const {error:e1}=await supabase.from('actifs').insert({foyer_id:foyerId,compte_id:account.id,nom:name.trim(),type_actif:'assurance_vie',code_isin:isin.trim()||null,unite_quantite:'part',est_cotable:false,created_by:userId})
+  const {error:e1}=await supabase.from('actifs').insert({foyer_id:foyerId,compte_id:account.id,nom:name.trim(),type_actif:'fonds',code_isin:isin.trim()||null,unite_quantite:'part',est_cotable:false,created_by:userId})
   if(e1)setError(e1.message);else{setShowAdd(false);setName('');setIsin('');await load()}setBusy(false)
  }
  async function archiveFund(id:string){
