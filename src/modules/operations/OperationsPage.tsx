@@ -31,7 +31,7 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  supabase.from('charges_recurrentes').select('id,source_legacy_id,libelle,montant,jour,jour_semaine,mois,mots_cles,actif,ignore,compte_id').eq('foyer_id',foyerId).order('libelle'),
  supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',matchStart).lte('date_operation',matchEnd).order('date_operation',{ascending:false}),
  supabase.from('pointages').select('id,cle,montant,date').eq('foyer_id',foyerId).like('cle',month+'|%'),
- supabase.from('transactions').select('categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',recentStart)
+ supabase.from('transactions').select('categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',recentStart).limit(10000)
  ])
  if(tx.error)setError(tx.error.message);else setRows((tx.data??[]) as Tx[]);if(ca.error)setError(ca.error.message);else setCats((ca.data??[]) as Category[]);if(ru.error)setError(ru.error.message);else setRules((ru.data??[]) as Rule[]);if(re.error)setError(re.error.message);else setRec((re.data??[]) as Rec[]);if(ft.error)setError(ft.error.message);else setFixedTransactions((ft.data??[]) as FixedTx[]);if(pt.error)setError(pt.error.message);else setPointages((pt.data??[]) as Pointage[]);if(used.error)setError(used.error.message);else setRecentCategoryIds([...new Set((used.data??[]).map((r:any)=>r.categorie_id).filter((id:any):id is string=>Boolean(id)))]);setBusy(false)
  },[month,foyerId])
