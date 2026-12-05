@@ -44,8 +44,8 @@ export default function AssuranceViePanel({foyerId,userId,account,accounts,onTab
   setBusy(true);setError('')
   try{
    for(const {a,value} of amounts){
-    const previous=values.filter(v=>v.actif_id===a.id).sort((x,y)=>y.date_valorisation.localeCompare(x.date_valorisation))[0]
-    const {error:ie}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:a.id,date_valorisation:date,valeur_totale:value,quantite:previous?.quantite??null,prix_unitaire:null,origine:'manuelle',version:(previous?.version??0)+1,valorisation_precedente_id:previous?.id??null,commentaire:'Mise à jour portefeuille assurance-vie',created_by:userId})
+    const previous=values.filter(v=>v.actif_id===a.id&&v.date_valorisation===date).sort((x,y)=>y.version-x.version)[0]
+    const {error:ie}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:a.id,date_valorisation:date,valeur_totale:value,quantite:previous?.quantite??null,prix_unitaire:null,origine:'manuelle',version:previous?previous.version+1:1,valorisation_precedente_id:previous?.id??null,commentaire:'Mise à jour portefeuille assurance-vie',created_by:userId})
     if(ie)throw ie
    }
    setShowUpdate(false);await load()
