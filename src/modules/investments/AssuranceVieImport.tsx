@@ -71,7 +71,9 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
     setError(''); setMessage(''); setFileName(file.name)
     try {
       const buffer = await file.arrayBuffer()
-      const text = new TextDecoder('windows-1252').decode(buffer)
+      let text: string
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(buffer) }
+      catch { text = new TextDecoder('windows-1252').decode(buffer) }
       setHoldings(parseCsv(text))
       setMessage('Fichier lu. Vérifie le compte et la date avant de lancer l’import.')
     } catch (e) { setHoldings([]); setError(e instanceof Error ? e.message : 'Lecture du fichier impossible.') }
@@ -142,7 +144,7 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
           if (restoreError) throw restoreError
         }
       }
-      setMessage('Import terminé : ' + holdings.length + ' supports présents, ' + Math.max(0, snapshot.length - holdings.length) + ' support(s) absent(s) valorisé(s) à 0 €, total du portefeuille ' + new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(total) + '.')
+      setMessage('Import terminé : ' + holdings.length + ' supports présents, ' + Math.max(0, snapshot.length - holdings.length) + ' support(s) absent(s) masqué(s) pour ce mois, total du portefeuille ' + new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(total) + '.')
       setHoldings([]); setFileName('')
     } catch (e) {
       setError((e instanceof Error ? e.message : 'Échec de l’import.') + (inserted ? ' Attention : ' + inserted + ' ligne(s) ont déjà été enregistrées avant cette erreur. Relance l’import à la même date pour corriger la photographie.' : ''))
