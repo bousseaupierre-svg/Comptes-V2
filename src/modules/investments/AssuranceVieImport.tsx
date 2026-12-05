@@ -79,7 +79,6 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
 
   async function importSnapshot() {
     if (!supabase || !accountId || !holdings.length || !date) return
-    if (!confirm('Confirmer l’import du portefeuille à la date du ' + new Date(date + 'T12:00:00').toLocaleDateString('fr-FR') + ' ? Les données déjà présentes à cette date seront remplacées, sans modifier les autres dates.')) return
     setBusy(true); setError(''); setMessage('')
     let inserted = 0
     try {
@@ -88,6 +87,26 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
         .eq('foyer_id', foyerId).eq('compte_id', accountId).eq('type_actif', 'fonds')
       if (assetError) throw assetError
       const assets = (existingAssets ?? []) as Asset[]
+      const existingIds = assets.map(a => a.id)
+      let sameDateRows: Valuation[] = []
+      if (existingIds.length) {
+        const { data, error } = await supabase.from('valorisations').select('id,actif_id,version')
+          .eq('foyer_id', foyerId).eq('date_valorisation', date).eq('est_courante', true).in('actif_id', existingIds)
+        if (error) throw error
+        sameDateRows = (data ?? []) as Valuation[]
+      }
+      const currentByAsset = new Map<string, Valuation>()
+      for (const row of sameDateRows) {
+        if (currentByAsset.has(row.actif_id)) throw new Error('Plusieurs versions courantes existent pour un même support à cette date. Import interrompu pour éviter toute perte de données.')
+        currentByAsset.set(row.actif_id, row)
+      }
+      const existingCount = currentByAsset.size
+      const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString('fr-FR')
+      const confirmation = existingCount
+        ? 'Il existe déjà ' + existingCount + ' valorisation(s) pour ce contrat au ' + dateLabel + '. Confirmer le remplacement complet de cette photographie ? Les autres dates et tout l’historique seront conservés.'
+        : 'Confirmer l’import de ' + holdings.length + ' supports pour le ' + dateLabel + ' ?'
+      if (!confirm(confirmation)) return
+
       const byIsin = new Map(assets.filter(a => a.code_isin).map(a => [a.code_isin!.toUpperCase(), a]))
       for (const h of holdings) {
         if (!byIsin.has(h.isin)) {
@@ -99,16 +118,6 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
           const created = data as Asset
           assets.push(created); byIsin.set(h.isin, created)
         }
-      }
-      const { data: sameDateRows, error: dateError } = await supabase.from('valorisations')
-        .select('id,actif_id,version')
-        .eq('foyer_id', foyerId).eq('date_valorisation', date).eq('est_courante', true)
-        .in('actif_id', assets.map(a => a.id))
-      if (dateError) throw dateError
-      const currentByAsset = new Map<string, Valuation>()
-      for (const row of (sameDateRows ?? []) as Valuation[]) {
-        if (currentByAsset.has(row.actif_id)) throw new Error('Plusieurs versions courantes existent pour un même support à cette date. Import interrompu pour éviter toute perte de données.')
-        currentByAsset.set(row.actif_id, row)
       }
       const holdingByIsin = new Map(holdings.map(h => [h.isin, h]))
       const snapshot = assets.map(asset => ({ asset, holding: asset.code_isin ? holdingByIsin.get(asset.code_isin.toUpperCase()) : undefined }))
@@ -133,7 +142,7 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
           if (restoreError) throw restoreError
         }
       }
-      setMessage('Import terminé : ' + holdings.length + ' supports présents, ' + (snapshot.length - holdings.length) + ' support(s) absent(s) valorisé(s) à 0 €, total du portefeuille ' + new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(total) + '.')
+      setMessage('Import terminé : ' + holdings.length + ' supports présents, ' + Math.max(0, snapshot.length - holdings.length) + ' support(s) absent(s) valorisé(s) à 0 €, total du portefeuille ' + new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(total) + '.')
       setHoldings([]); setFileName('')
     } catch (e) {
       setError((e instanceof Error ? e.message : 'Échec de l’import.') + (inserted ? ' Attention : ' + inserted + ' ligne(s) ont déjà été enregistrées avant cette erreur. Relance l’import à la même date pour corriger la photographie.' : ''))
