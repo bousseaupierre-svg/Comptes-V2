@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { RefreshCw, Archive, TrendingUp, GripVertical, ChevronUp, ChevronDown, FileUp } from 'lucide-react'
+import { RefreshCw, Archive, TrendingUp, GripVertical, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, FileUp } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
 type Account = { id: string; nom: string; typeCode?: string }
 type Asset = { id: string; nom: string; code_isin: string | null; ordre: number | null }
-type Valuation = { id: string; actif_id: string; date_valorisation: string; valeur_totale: number; quantite: number | null }
+type Valuation = { id: string; actif_id: string; date_valorisation: string; valeur_totale: number; quantite: number | null; commentaire: string | null }
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n)
 
 export default function AssuranceViePanel({ foyerId, account, accounts, onTabChange }: { foyerId: string; userId: string; account: Account; accounts: Account[]; onTabChange: (tab: string) => void }) {
@@ -13,13 +13,14 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
   const [invested, setInvested] = useState(0)
   const [error, setError] = useState('')
   const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [selectedMonth, setSelectedMonth] = useState('')
 
   const load = async () => {
     if (!supabase) return
     setError('')
     const [{ data: a, error: ae }, { data: v, error: ve }, { data: cat, error: ce }] = await Promise.all([
       supabase.from('actifs').select('id,nom,code_isin,ordre').eq('foyer_id', foyerId).eq('compte_id', account.id).eq('type_actif', 'fonds').is('archived_at', null).order('ordre', { ascending: true, nullsFirst: false }).order('nom'),
-      supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,quantite').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
+      supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,quantite,commentaire').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('categories').select('id').eq('foyer_id', foyerId).ilike('nom', 'Assurance vie').is('archived_at', null).limit(1).maybeSingle()
     ])
     if (ae || ve || ce) { setError(ae?.message || ve?.message || ce?.message || 'Erreur de chargement'); return }
@@ -35,13 +36,21 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
   }
   useEffect(() => { void load() }, [foyerId, account.id])
 
-  const current = useMemo(() => assets.map(asset => ({
-    asset,
-    valuation: values.find(v => v.actif_id === asset.id),
-    value: Number(values.find(v => v.actif_id === asset.id)?.valeur_totale ?? 0)
-  })), [assets, values])
-  const totalValue = current.reduce((s, x) => s + x.value, 0)
   const latestDate = values.map(v => v.date_valorisation).sort().slice(-1)[0] || '—'
+  const latestMonth = latestDate === '—' ? new Date().toISOString().slice(0, 7) : latestDate.slice(0, 7)
+  const displayMonth = selectedMonth || latestMonth
+  const monthLabel = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 1))
+  const current = useMemo(() => assets.map(asset => {
+    const valuation = values.find(v => v.actif_id === asset.id && v.date_valorisation.slice(0, 7) === displayMonth)
+    return { asset, valuation, value: Number(valuation?.valeur_totale ?? 0) }
+  }).filter(x => x.valuation && !((x.valuation.commentaire ?? '').includes('support absent du relevé'))), [assets, values, displayMonth])
+  const totalValue = current.reduce((s, x) => s + x.value, 0)
+  const monthValuationDate = current.map(x => x.valuation?.date_valorisation ?? '').sort().slice(-1)[0] || '—'
+  function changeMonth(delta: number) {
+    const [year, month] = displayMonth.split('-').map(Number)
+    const next = new Date(year, month - 1 + delta, 1)
+    setSelectedMonth(next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0'))
+  }
 
   async function persistOrder(next: Asset[]) {
     setAssets(next)
@@ -74,12 +83,12 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
     <section className="metrics-grid">
       <article className="metric-card"><div className="metric-icon blue"><TrendingUp size={18}/></div><span className="metric-label">Capital investi (opérations)</span><strong className="metric-value">{eur(invested)}</strong></article>
       <article className="metric-card"><span className="metric-label">Valeur du portefeuille</span><strong className="metric-value">{eur(totalValue)}</strong></article>
-      <article className="metric-card"><span className="metric-label">Dernière valorisation</span><strong className="metric-value">{latestDate === '—' ? '—' : new Date(latestDate + 'T12:00:00').toLocaleDateString('fr-FR')}</strong></article>
+      <article className="metric-card"><span className="metric-label">Valorisation du mois</span><strong className="metric-value">{monthValuationDate === '—' ? '—' : new Date(monthValuationDate + 'T12:00:00').toLocaleDateString('fr-FR')}</strong></article>
     </section>
-    <section className="surface"><div className="surface-heading"><div><h2>Supports détenus</h2><p>{assets.length} fonds · valorisation au {latestDate}</p></div></div>
+    <section className="surface"><div className="surface-heading"><div><h2>Supports détenus</h2><p>{current.length} support(s) présent(s) · valorisation de {monthValuationDate === '—' ? monthLabel : new Date(monthValuationDate + 'T12:00:00').toLocaleDateString('fr-FR')}</p></div><div className="operations-month-navigation"><button type="button" className="icon-btn" aria-label="Mois précédent" onClick={() => changeMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button type="button" className="icon-btn" aria-label="Mois suivant" onClick={() => changeMonth(1)}><ChevronRight size={18}/></button></div></div>
       <div className="operation-list">{current.map(({ asset, value, valuation }, index) => <article className={"operation-row reorderable-row" + (draggedId === asset.id ? ' is-dragging' : '')} key={asset.id} draggable onDragStart={e => { setDraggedId(asset.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', asset.id) }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || draggedId; if (id) moveAsset(id, asset.id); setDraggedId(null) }} onDragEnd={() => setDraggedId(null)}>
         <span className="drag-handle" title="Glisser pour réordonner"><GripVertical size={18}/></span><div className="operation-main"><b>{asset.nom}</b><small>{asset.code_isin || 'Sans ISIN'} · {valuation?.date_valorisation || 'Non valorisé'}{valuation?.quantite != null ? ' · ' + valuation.quantite.toLocaleString('fr-FR') + ' parts' : ''}</small></div><strong>{eur(value)}</strong><div className="order-actions"><button className="icon-btn" title="Monter" disabled={index === 0} onClick={() => shiftAsset(asset.id, -1)}><ChevronUp size={15}/></button><button className="icon-btn" title="Descendre" disabled={index === assets.length - 1} onClick={() => shiftAsset(asset.id, 1)}><ChevronDown size={15}/></button></div><button className="icon-btn" title="Archiver le fonds" onClick={() => void archiveFund(asset.id)}><Archive size={15}/></button>
-      </article>)}{!assets.length && <div className="empty-state">Aucun fonds enregistré pour ce contrat. Importe un relevé CSV pour commencer.</div>}</div>
+      </article>)}{!current.length && <div className="empty-state">Aucun support présent sur ce mois. Choisis un autre mois ou importe un relevé CSV.</div>}</div>
     </section>
   </div>
 }
