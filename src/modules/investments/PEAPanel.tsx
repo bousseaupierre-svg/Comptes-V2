@@ -1,9 +1,9 @@
 import {useEffect,useMemo,useState} from 'react'
-import {Plus,RefreshCw,Archive,TrendingUp} from 'lucide-react'
+import {Plus,RefreshCw,Archive,TrendingUp,GripVertical,ChevronUp,ChevronDown} from 'lucide-react'
 import {supabase} from '../../../supabase'
 
 type Account={id:string;nom:string;typeCode?:string}
-type Asset={id:string;nom:string;code_isin:string|null;type_actif:string}
+type Asset={id:string;nom:string;code_isin:string|null;type_actif:string; ordre:number|null}
 type Valuation={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;version:number;quantite:number|null}
 const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
@@ -13,11 +13,12 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[showUpdate,setShowUpdate]=useState(false),[showAdd,setShowAdd]=useState(false)
  const [date,setDate]=useState(today()),[total,setTotal]=useState(''),[draft,setDraft]=useState<Record<string,string>>({})
  const [name,setName]=useState(''),[isin,setIsin]=useState('')
+ const [draggedId,setDraggedId]=useState<string|null>(null)
  const load=async()=>{
   if(!supabase)return
   setError('')
   const [{data:a,error:ae},{data:v,error:ve}]=await Promise.all([
-   supabase.from('actifs').select('id,nom,code_isin,type_actif').eq('foyer_id',foyerId).eq('compte_id',account.id).is('archived_at',null).order('nom'),
+   supabase.from('actifs').select('id,nom,code_isin,type_actif,ordre').eq('foyer_id',foyerId).eq('compte_id',account.id).is('archived_at',null).order('ordre',{ascending:true,nullsFirst:false}).order('nom'),
    supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,version,quantite').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false})
   ])
   if(ae||ve){setError(ae?.message||ve?.message||'Erreur de chargement');return}
@@ -48,6 +49,24 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
   const {error:e1}=await supabase.from('actifs').insert({foyer_id:foyerId,compte_id:account.id,nom:name.trim(),type_actif:'action',code_isin:isin.trim()||null,unite_quantite:'unite',created_by:userId})
   if(e1)setError(e1.message);else{setShowAdd(false);setName('');setIsin('');await load()}setBusy(false)
  }
+ async function persistOrder(next:Asset[]){
+  setAssets(next)
+  if(!supabase)return
+  for(let i=0;i<next.length;i++){
+   const {error:e}=await supabase.from('actifs').update({ordre:i+1}).eq('id',next[i].id).eq('compte_id',account.id)
+   if(e){setError("Impossible d'enregistrer le nouvel ordre : "+e.message);await load();return}
+  }
+ }
+ function moveAsset(id:string,targetId:string){
+  if(id===targetId)return
+  const next=[...assets],from=next.findIndex(a=>a.id===id),to=next.findIndex(a=>a.id===targetId)
+  if(from<0||to<0)return
+  const [moved]=next.splice(from,1);next.splice(to,0,moved);void persistOrder(next)
+ }
+ function shiftAsset(id:string,direction:-1|1){
+  const index=assets.findIndex(a=>a.id===id),target=assets[index+direction]
+  if(target)moveAsset(id,target.id)
+ }
  async function archiveAsset(id:string){
   if(!supabase||!confirm('Archiver cette ligne ? Son historique sera conservé.'))return
   const {error:e}=await supabase.from('actifs').update({archived_at:new Date().toISOString(),est_actif:false}).eq('id',id)
@@ -59,7 +78,7 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
   {error&&<div className="error-box">{error}</div>}
   <section className="metrics-grid"><article className="metric-card"><div className="metric-icon blue"><TrendingUp size={18}/></div><span className="metric-label">Valeur actuelle du PEA</span><strong className="metric-value">{eur(totalValue)}</strong></article><article className="metric-card"><span className="metric-label">Lignes détenues</span><strong className="metric-value">{assets.length}</strong></article></section>
   <section className="surface"><div className="surface-heading"><div><h2>Portefeuille</h2><p>{assets.length} ligne(s) · valorisation au {values.map(v=>v.date_valorisation).sort().slice(-1)[0]||'—'}</p></div><button className="secondary-action" onClick={()=>setShowAdd(true)}><Plus size={15}/> Ajouter une ligne</button></div>
-   <div className="operation-list">{current.map(({asset,valuation})=><article className="operation-row" key={asset.id}><div className="operation-main"><b>{asset.nom}</b><small>{asset.code_isin||'Sans ISIN'} · {valuation?.date_valorisation||'Non valorisé'}</small></div><strong>{eur(Number(valuation?.valeur_totale||0))}</strong><button className="icon-btn" title="Archiver" onClick={()=>void archiveAsset(asset.id)}><Archive size={15}/></button></article>)}{!assets.length&&<div className="empty-state">Aucune ligne enregistrée dans ce PEA pour le moment.</div>}</div>
+   <div className="operation-list">{current.map(({asset,valuation},index)=><article className={"operation-row reorderable-row"+(draggedId===asset.id?' is-dragging':'')} key={asset.id} draggable onDragStart={e=>{setDraggedId(asset.id);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',asset.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain')||draggedId;if(id)moveAsset(id,asset.id);setDraggedId(null)}} onDragEnd={()=>setDraggedId(null)}><span className="drag-handle" title="Glisser pour réordonner"><GripVertical size={18}/></span><div className="operation-main"><b>{asset.nom}</b><small>{asset.code_isin||'Sans ISIN'} · {valuation?.date_valorisation||'Non valorisé'}</small></div><strong>{eur(Number(valuation?.valeur_totale||0))}</strong><div className="order-actions"><button className="icon-btn" title="Monter" disabled={index===0} onClick={()=>shiftAsset(asset.id,-1)}><ChevronUp size={15}/></button><button className="icon-btn" title="Descendre" disabled={index===assets.length-1} onClick={()=>shiftAsset(asset.id,1)}><ChevronDown size={15}/></button></div><button className="icon-btn" title="Archiver" onClick={()=>void archiveAsset(asset.id)}><Archive size={15}/></button></article>)}{!assets.length&&<div className="empty-state">Aucune ligne enregistrée dans ce PEA pour le moment.</div>}</div>
   </section>
   {showUpdate&&<div className="modal-backdrop" onClick={()=>setShowUpdate(false)}><form className="modal-card" onClick={e=>e.stopPropagation()} onSubmit={saveUpdate}><h2>Mise à jour du PEA</h2><label>Date de valorisation<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label><label>Montant global du PEA (€)<input type="number" min="0" step="0.01" required value={total} onChange={e=>setTotal(e.target.value)}/></label><h3>Ventilation par ligne</h3>{assets.map(a=><label key={a.id}>{a.nom}<div className="row"><input type="number" min="0" max="100" step="0.01" value={draft[a.id]??''} onChange={e=>setDraft(old=>({...old,[a.id]:e.target.value}))}/><span className="muted">% · {eur(Number(total||0)*Number(draft[a.id]||0)/100)}</span></div></label>)}<p className="muted">Total ventilé : <b>{Object.values(draft).reduce((s,x)=>s+Number(x||0),0).toFixed(2)} %</b>. La somme doit être égale à 100 %.</p><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowUpdate(false)}>Annuler</button><button className="primary-action" disabled={busy||!assets.length}>{busy?'Enregistrement…':'Enregistrer'}</button></div></form></div>}
   {showAdd&&<div className="modal-backdrop" onClick={()=>setShowAdd(false)}><form className="modal-card" onClick={e=>e.stopPropagation()} onSubmit={addAsset}><h2>Ajouter une ligne au PEA</h2><label>Nom du titre ou ETF<input required value={name} onChange={e=>setName(e.target.value)}/></label><label>Code ISIN (facultatif)<input value={isin} onChange={e=>setIsin(e.target.value)}/></label><div className="modal-actions"><button type="button" className="secondary-action" onClick={()=>setShowAdd(false)}>Annuler</button><button className="primary-action" disabled={busy}>Ajouter</button></div></form></div>}
