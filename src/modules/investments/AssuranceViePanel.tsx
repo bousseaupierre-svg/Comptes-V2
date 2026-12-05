@@ -44,7 +44,9 @@ export default function AssuranceViePanel({foyerId,userId,account,accounts,onTab
   setBusy(true);setError('')
   try{
    for(const {a,value} of amounts){
-    const previous=values.filter(v=>v.actif_id===a.id&&v.date_valorisation===date).sort((x,y)=>y.version-x.version)[0]
+    const {data:previous,error:pe}=await supabase.from('valorisations').select('id,version,quantite,actif_id,date_valorisation').eq('foyer_id',foyerId).eq('actif_id',a.id).eq('date_valorisation',date).eq('est_courante',true).maybeSingle()
+    if(pe)throw pe
+    if(previous&&(previous.actif_id!==a.id||previous.date_valorisation!==date))throw new Error('La valorisation précédente ne correspond pas au fonds et à la date sélectionnés.')
     const {error:ie}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:a.id,date_valorisation:date,valeur_totale:value,quantite:previous?.quantite??null,prix_unitaire:null,origine:'manuelle',version:previous?previous.version+1:1,valorisation_precedente_id:previous?.id??null,commentaire:'Mise à jour portefeuille assurance-vie',created_by:userId})
     if(ie)throw ie
    }
