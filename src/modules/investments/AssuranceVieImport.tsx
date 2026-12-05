@@ -131,7 +131,7 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
           ? 'Import assurance-vie · ' + h.label + ' · ISIN ' + h.isin + ' · poids ' + h.weight.toFixed(2) + '% · encours ' + h.invested.toFixed(2) + ' € · prix de revient ' + h.cost.toFixed(4) + ' € · +/- value ' + h.pnl.toFixed(2) + ' € (' + h.pnlPct.toFixed(2) + '%)'
           : 'Import assurance-vie · support absent du relevé : position clôturée à cette date.'
         const { error } = await supabase.from('valorisations').insert({
-          foyer_id: foyerId, actif_id: asset.id, date_valorisation: date, quantite, prix_unitaire: unitPrice,
+          foyer_id: foyerId, actif_id: asset.id, date_valorisation: date, quantite: quantity, prix_unitaire: unitPrice,
           valeur_totale: value, origine: 'import', version: previous ? previous.version + 1 : 1,
           valorisation_precedente_id: previous?.id ?? null, commentaire: comment, created_by: userId
         })
