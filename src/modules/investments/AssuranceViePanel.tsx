@@ -10,7 +10,7 @@ const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', c
 export default function AssuranceViePanel({ foyerId, account, accounts, onTabChange }: { foyerId: string; userId: string; account: Account; accounts: Account[]; onTabChange: (tab: string) => void }) {
   const [assets, setAssets] = useState<Asset[]>([])
   const [values, setValues] = useState<Valuation[]>([])
-  const [invested, setInvested] = useState(0)
+  const [transactions, setTransactions] = useState<{ montant: number; date_operation: string }[]>([])
   const [error, setError] = useState('')
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [selectedMonth, setSelectedMonth] = useState('')
@@ -29,10 +29,10 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
     const holder = account.nom.toLowerCase().includes('marion') ? 'Marion' : 'Pierre'
     const payer = accounts.find(x => x.nom.trim().toLowerCase() === holder.toLowerCase())
     if (payer && cat?.id) {
-      const { data: tx, error: te } = await supabase.from('transactions').select('montant').eq('foyer_id', foyerId).eq('compte_id', payer.id).eq('categorie_id', cat.id).is('archived_at', null)
+      const { data: tx, error: te } = await supabase.from('transactions').select('montant,date_operation').eq('foyer_id', foyerId).eq('compte_id', payer.id).eq('categorie_id', cat.id).is('archived_at', null)
       if (te) setError(te.message)
-      else setInvested((tx ?? []).reduce((s, x) => s + Math.max(0, -Number(x.montant || 0)), 0))
-    } else setInvested(0)
+      else setTransactions((tx ?? []).map(x => ({ montant: Number(x.montant || 0), date_operation: x.date_operation })))
+    } else setTransactions([])
   }
   useEffect(() => { void load() }, [foyerId, account.id])
 
@@ -45,6 +45,18 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
     return { asset, valuation, value: Number(valuation?.valeur_totale ?? 0) }
   }).filter(x => x.valuation && !((x.valuation.commentaire ?? '').includes('support absent du relevé'))), [assets, values, displayMonth])
   const totalValue = current.reduce((s, x) => s + x.value, 0)
+  const monthStart = displayMonth + '-01'
+  const monthEnd = new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)), 0).toISOString().slice(0, 10)
+  const previousMonthEnd = new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 0).toISOString().slice(0, 10)
+  const invested = transactions.filter(t => t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
+  const monthlyContribution = transactions.filter(t => t.date_operation >= monthStart && t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
+  const previousValue = assets.reduce((sum, asset) => {
+    const previous = values.filter(v => v.actif_id === asset.id && v.date_valorisation <= previousMonthEnd)
+      .sort((a, b) => b.date_valorisation.localeCompare(a.date_valorisation))[0]
+    return sum + (previous && !((previous.commentaire ?? '').includes('support absent du relevé')) ? Number(previous.valeur_totale || 0) : 0)
+  }, 0)
+  const totalGain = totalValue - invested
+  const monthlyGain = totalValue - previousValue - monthlyContribution
   const monthValuationDate = current.map(x => x.valuation?.date_valorisation ?? '').sort().slice(-1)[0] || '—'
   function changeMonth(delta: number) {
     const [year, month] = displayMonth.split('-').map(Number)
@@ -81,9 +93,10 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
     <div className="tab-strip">{['placements', 'dca', 'crypto', 'analyse', 'av-pierre', 'av-marion', 'import-av'].map(t => <button key={t} className={t === (account.nom.toLowerCase().includes('marion') ? 'av-marion' : 'av-pierre') ? 'selected' : ''} onClick={() => onTabChange(t)}>{t === 'dca' ? 'DCA' : t === 'crypto' ? 'Crypto' : t === 'analyse' ? 'Analyse' : t === 'av-pierre' ? 'AV Pierre' : t === 'av-marion' ? 'AV Marion' : t === 'import-av' ? 'Import AV' : 'Placements'}</button>)}</div>
     {error && <div className="error-box">{error}</div>}
     <section className="metrics-grid">
-      <article className="metric-card"><div className="metric-icon blue"><TrendingUp size={18}/></div><span className="metric-label">Capital investi (opérations)</span><strong className="metric-value">{eur(invested)}</strong></article>
-      <article className="metric-card"><span className="metric-label">Valeur du portefeuille</span><strong className="metric-value">{eur(totalValue)}</strong></article>
-      <article className="metric-card"><span className="metric-label">Valorisation du mois</span><strong className="metric-value">{monthValuationDate === '—' ? '—' : new Date(monthValuationDate + 'T12:00:00').toLocaleDateString('fr-FR')}</strong></article>
+      <article className="metric-card"><div className="metric-icon blue"><TrendingUp size={18}/></div><span className="metric-label">Montant du patrimoine</span><strong className="metric-value">{eur(totalValue)}</strong></article>
+      <article className="metric-card"><span className="metric-label">Capital investi cumulé</span><strong className="metric-value">{eur(invested)}</strong></article>
+      <article className="metric-card"><span className="metric-label">+/− value totale</span><strong className="metric-value" style={{ color: totalGain >= 0 ? '#16a34a' : '#dc2626' }}>{eur(totalGain)}</strong></article>
+      <article className="metric-card"><span className="metric-label">+/− value mensuelle</span><strong className="metric-value" style={{ color: monthlyGain >= 0 ? '#16a34a' : '#dc2626' }}>{eur(monthlyGain)}</strong></article>
     </section>
     <section className="surface"><div className="surface-heading"><div><h2>Supports détenus</h2><p>{current.length} support(s) présent(s) · valorisation de {monthValuationDate === '—' ? monthLabel : new Date(monthValuationDate + 'T12:00:00').toLocaleDateString('fr-FR')}</p></div><div className="operations-month-navigation"><button type="button" className="icon-btn" aria-label="Mois précédent" onClick={() => changeMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button type="button" className="icon-btn" aria-label="Mois suivant" onClick={() => changeMonth(1)}><ChevronRight size={18}/></button></div></div>
       <div className="operation-list">{current.map(({ asset, value, valuation }, index) => <article className={"operation-row reorderable-row" + (draggedId === asset.id ? ' is-dragging' : '')} key={asset.id} draggable onDragStart={e => { setDraggedId(asset.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', asset.id) }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || draggedId; if (id) moveAsset(id, asset.id); setDraggedId(null) }} onDragEnd={() => setDraggedId(null)}>
