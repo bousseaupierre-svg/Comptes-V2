@@ -12,7 +12,7 @@ const amountValue = (s: string) => { const v=s.replace(/[€\\s]/g,'').replace(/
 function parseCsv(text: string, accounts: Account[]) {
  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim())
  if(lines.length<2)throw new Error('Le fichier doit contenir une ligne d’en-tête et au moins une opération.')
- const sep=['\t','; ',','].sort((a,b)=>(lines[0].split(b).length-1)-(lines[0].split(a).length-1))[0].trim()===''?'\t':['\t',';',','].sort((a,b)=>(lines[0].split(b).length-1)-(lines[0].split(a).length-1))[0]
+ const candidates=['\t',';',',']; const sep=candidates.sort((a,b)=>(lines[0].split(b).length-1)-(lines[0].split(a).length-1))[0]
  const split=(line:string)=>{const out:string[]=[];let cell='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&quoted&&line[i+1]==='"'){cell+='"';i++}else if(ch==='"')quoted=!quoted;else if(ch===sep&&!quoted){out.push(cell.trim());cell=''}else cell+=ch}out.push(cell.trim());return out}
  const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
  const headers=split(lines[0]).map(norm), col=(name:string)=>headers.findIndex(h=>h===norm(name))
