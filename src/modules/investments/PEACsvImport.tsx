@@ -149,7 +149,7 @@ export default function PEACsvImport({ foyerId, userId, account, onImported }: {
             ' € · +/- value latente ' + h.pnl.toFixed(2) + ' € (' + h.pnlPct.toFixed(4) + '%)'
           : 'Import PEA · titre absent du relevé : position clôturée à cette date.'
         const { error } = await supabase.from('valorisations').insert({
-          foyer_id: foyerId, actif_id: asset.id, date_valorisation: date, quantite, prix_unitaire: unitPrice,
+          foyer_id: foyerId, actif_id: asset.id, date_valorisation: date, quantite: quantity, prix_unitaire: unitPrice,
           valeur_totale: value, origine: 'import', version: previous ? previous.version + 1 : 1,
           valorisation_precedente_id: previous?.id ?? null, commentaire: comment, created_by: userId
         })
