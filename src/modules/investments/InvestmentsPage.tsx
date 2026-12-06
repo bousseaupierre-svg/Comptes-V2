@@ -15,7 +15,82 @@ export default function InvestmentsPage({foyerId,userId,accounts}:{foyerId:strin
  const accountMap=new Map(accounts.map(a=>[a.id,a])); if(tab==='av-pierre'||tab==='av-marion'){const holder=tab==='av-pierre'?'Pierre':'Marion';const av=accounts.find(a=>a.nom.toLowerCase().includes(holder.toLowerCase())&&a.typeCode==='assurance_vie');return av?<AssuranceViePanel foyerId={foyerId} userId={userId} account={av} accounts={accounts} onTabChange={setTab}/>:<div className="module-page"><div className="error-box">Compte assurance-vie {holder} introuvable.</div></div>} if(tab==='pea-pierre'||tab==='pea-marion'){const holder=tab==='pea-pierre'?'Pierre':'Marion';const pea=accounts.find(a=>a.nom.toLowerCase().includes(holder.toLowerCase())&&a.typeCode==='pea');return pea?<PEAPanel foyerId={foyerId} userId={userId} account={pea} onTabChange={setTab}/>:<div className="module-page"><div className="error-box">Compte PEA {holder} introuvable.</div></div>} const list=assets.filter(a=>{const code=accountMap.get(a.compte_id)?.typeCode;if(code==='bien_immobilier'||code==='pret_immobilier'||code==='assurance_vie')return false;if(tab==='dca'||tab==='analyse')return false;return tab==='crypto'?a.type_actif==='crypto':a.type_actif!=='crypto'}).filter(a=>sourceFilter==='all'||a.compte_id===sourceFilter)
  const cryptoKey=(name:string)=>{const n=name.toLowerCase().replace(/[^a-z0-9]/g,'');if(/^(btc|bitcoin|xbt|bitcoinbtc)$/.test(n)||n.includes('bitcoin'))return 'Bitcoin';if(/^(eth|ethereum|weth|ethereumeth)$/.test(n)||n.includes('ethereum'))return 'Ethereum';if(['ada','cardano'].includes(n))return 'Cardano';if(/^(sol|solana|solanasol)$/.test(n)||n.includes('solana'))return 'Solana';if(['xrp','ripple'].includes(n))return 'XRP';if(['bnb','binancecoin'].includes(n))return 'BNB';if(n==='doge'||n==='dogecoin')return 'Dogecoin';if(n==='pepe')return 'Pepe';if(n==='eur'||n==='euro')return 'Euro';return name.trim()}
  const cryptoGroups=tab==='crypto'?Object.entries(assets.filter(a=>a.type_actif==='crypto').reduce((m,a)=>{const key=cryptoKey(a.nom);(m[key]??=[]).push(a);return m},{} as Record<string,A[]>)).map(([name,items])=>({name,items,value:items.reduce((s,a)=>s+Number(vals.find(v=>v.actif_id===a.id)?.valeur_totale||0),0),quantity:items.reduce((s,a)=>s+Number(vals.find(v=>v.actif_id===a.id)?.quantite||0),0)})):[]
- async function refreshCryptoPrices(){if(!supabase)return;setCryptoBusy(true);setErr('');try{const ids=[...new Set(assets.filter(a=>a.type_actif==='crypto').map(a=>cryptoKey(a.nom)))];const apiIds=ids.map(k=>({Bitcoin:'bitcoin',Ethereum:'ethereum',Dogecoin:'dogecoin',Pepe:'pepe',Solana:'solana',XRP:'ripple',BNB:'binancecoin'} as Record<string,string>)[k]).filter(Boolean);if(!apiIds.length)throw new Error('Aucun crypto-actif reconnu pour la mise à jour automatique.');const response=await fetch('https://api.coingecko.com/api/v3/simple/price?ids='+encodeURIComponent([...new Set(apiIds)].join(','))+'&vs_currencies=eur');if(!response.ok)throw new Error('Le fournisseur de cours crypto est indisponible ('+response.status+').');const prices=await response.json() as Record<string,{eur:number}>;const today=new Date().toISOString().slice(0,10);for(const asset of assets.filter(a=>a.type_actif==='crypto')){const key=cryptoKey(asset.nom),apiId=({Bitcoin:'bitcoin',Ethereum:'ethereum',Dogecoin:'dogecoin',Pepe:'pepe',Solana:'solana',XRP:'ripple',BNB:'binancecoin'} as Record<string,string>)[key],price=apiId?Number(prices[apiId]?.eur):0;if(!price)continue;const previous=vals.find(v=>v.actif_id===asset.id);const quantity=Number(previous?.quantite)||0;if(!quantity)continue;const {error}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:asset.id,date_valorisation:today,quantite:quantity,prix_unitaire:price,valeur_totale:quantity*price,origine:'cours_marche',version:(previous?.version??0)+1,valorisation_precedente_id:previous?.id??null,created_by:userId});if(error)throw error}await load()}catch(e){setErr(e instanceof Error?e.message:'Erreur de mise à jour des cours')}finally{setCryptoBusy(false)}}
+ async function refreshCryptoPrices(){
+  if(!supabase)return
+  setCryptoBusy(true);setErr('')
+  try{
+   const cryptoAssets=assets.filter(a=>a.type_actif==='crypto')
+   if(!cryptoAssets.length)throw new Error('Aucun crypto-actif à mettre à jour.')
+   const coinIds:Record<string,string>={
+    Bitcoin:'bitcoin',Ethereum:'ethereum',Cardano:'cardano',Solana:'solana',XRP:'ripple',BNB:'binancecoin',
+    Dogecoin:'dogecoin',Pepe:'pepe',Litecoin:'litecoin',Polkadot:'polkadot',Chainlink:'chainlink',
+    Avalanche:'avalanche-2',Polygon:'polygon-ecosystem-token',Tron:'tron',Stellar:'stellar',
+    Cosmos:'cosmos',Uniswap:'uniswap',Toncoin:'the-open-network',NEAR:'near',Aptos:'aptos',
+    Arbitrum:'arbitrum',Optimism:'optimism',Sui:'sui',ShibaInu:'shiba-inu',
+    BitcoinCash:'bitcoin-cash',Monero:'monero',Filecoin:'filecoin',Render:'render-token',
+    Aave:'aave',Maker:'maker',InternetComputer:'internet-computer',Algorand:'algorand',
+    Hedera:'hedera-hashgraph',VeChain:'vechain',Kaspa:'kaspa',Injective:'injective-protocol',
+    EthereumClassic:'ethereum-classic',Tether:'tether',USDcoin:'usd-coin',Dai:'dai',
+    EuroCoin:'euro-coin',FirstDigitalUSD:'first-digital-usd'
+   }
+   const aliases:Record<string,string>={
+    BTC:'Bitcoin',XBT:'Bitcoin',ETH:'Ethereum',ADA:'Cardano',SOL:'Solana',XRP:'XRP',BNB:'BNB',
+    DOGE:'Dogecoin',LTC:'Litecoin',DOT:'Polkadot',LINK:'Chainlink',AVAX:'Avalanche',
+    MATIC:'Polygon',POL:'Polygon',TRX:'Tron',XLM:'Stellar',ATOM:'Cosmos',UNI:'Uniswap',
+    TON:'Toncoin',NEAR:'NEAR',APT:'Aptos',ARB:'Arbitrum',OP:'Optimism',SUI:'Sui',
+    SHIB:'ShibaInu',BCH:'BitcoinCash',XMR:'Monero',FIL:'Filecoin',RENDER:'Render',
+    AAVE:'Aave',MKR:'Maker',ICP:'InternetComputer',ALGO:'Algorand',HBAR:'Hedera',
+    VET:'VeChain',KAS:'Kaspa',INJ:'Injective',ETC:'EthereumClassic',USDT:'Tether',
+    USDC:'USDcoin',DAI:'Dai',EURC:'EuroCoin',FDUSD:'FirstDigitalUSD'
+   }
+   const resolved=new Map<string,string>()
+   const unresolved:string[]=[]
+   for(const asset of cryptoAssets){
+    const normalized=asset.nom.toLowerCase().replace(/[^a-z0-9]/g,'')
+    const key=cryptoKey(asset.nom)
+    const canonical=aliases[normalized.toUpperCase()]||key
+    const id=coinIds[canonical]
+    if(id)resolved.set(asset.id,id)
+    else unresolved.push(asset.nom)
+   }
+   for(const name of [...new Set(unresolved)]){
+    const response=await fetch('https://api.coingecko.com/api/v3/search?query='+encodeURIComponent(name))
+    if(!response.ok)throw new Error('CoinGecko ne répond pas à la recherche de « '+name+' » (HTTP '+response.status+').')
+    const result=await response.json() as {coins?:{id:string;name:string;symbol:string}[]}
+    const normalized=name.toLowerCase().replace(/[^a-z0-9]/g,'')
+    const match=(result.coins??[]).find(x=>x.symbol.toLowerCase().replace(/[^a-z0-9]/g,'')===normalized)
+      ||(result.coins??[]).find(x=>x.name.toLowerCase().replace(/[^a-z0-9]/g,'')===normalized)
+    if(match)for(const asset of cryptoAssets.filter(x=>x.nom===name))resolved.set(asset.id,match.id)
+   }
+   const ids=[...new Set(resolved.values())]
+   if(!ids.length)throw new Error('Aucun crypto-actif reconnu par CoinGecko. Vérifie le nom des actifs.')
+   const response=await fetch('https://api.coingecko.com/api/v3/simple/price?ids='+encodeURIComponent(ids.join(','))+'&vs_currencies=eur')
+   if(!response.ok)throw new Error('Le fournisseur de cours crypto est indisponible (HTTP '+response.status+').'+(response.status===429?' Limite temporaire de requêtes atteinte, réessaie dans quelques instants.':''))
+   const prices=await response.json() as Record<string,{eur?:number}>
+   const now=new Date(),today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')
+   let updated=0
+   const unavailable:string[]=[]
+   for(const asset of cryptoAssets){
+    const apiId=resolved.get(asset.id),price=apiId?Number(prices[apiId]?.eur):0
+    if(!price){unavailable.push(asset.nom);continue}
+    const previous=vals.find(v=>v.actif_id===asset.id)
+    const quantity=Number(previous?.quantite)||0
+    if(!quantity){unavailable.push(asset.nom+' (quantité manquante)');continue}
+    const {error}=await supabase.from('valorisations').insert({
+     foyer_id:foyerId,actif_id:asset.id,date_valorisation:today,quantite,prix_unitaire:price,
+     valeur_totale:quantity*price,origine:'cours_marche',version:(previous?.version??0)+1,
+     valorisation_precedente_id:previous?.id??null,created_by:userId
+    })
+    if(error)throw error
+    updated++
+   }
+   await load()
+   if(!updated)throw new Error('Aucun cours n’a été enregistré. Actifs sans cours ou quantité : '+(unavailable.join(', ')||'aucun actif éligible')+'.')
+   if(unavailable.length)setErr(updated+' crypto-actif(s) mis à jour. Cours non disponibles : '+unavailable.join(', ')+'.')
+   else setErr('')
+  }catch(e){setErr(e instanceof Error?e.message:'Erreur de mise à jour des cours')}
+  finally{setCryptoBusy(false)}
+ }
  async function save(e:React.FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);try{let id=selected;if(!id){const {data,error}=await supabase.from('actifs').insert({foyer_id:foyerId,compte_id:f.compte_id,nom:f.nom,type_actif:(tab==='crypto'||tab==='dca')?'crypto':'autre',unite_quantite:'unite',created_by:userId}).select('id').single();if(error)throw error;id=data.id}const {data:p,error:pe}=await supabase.from('valorisations').select('id,version').eq('actif_id',id).eq('date_valorisation',f.date).eq('est_courante',true).maybeSingle();if(pe)throw pe;const {error}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:id,date_valorisation:f.date,valeur_totale:Number(f.valeur),quantite:f.quantite===''?null:Number(f.quantite),origine:'manuelle',version:(p?.version??0)+1,valorisation_precedente_id:p?.id??null,created_by:userId});if(error)throw error;setShow(false);setSelected('');await load()}catch(e){setErr(e instanceof Error?e.message:'Erreur de sauvegarde')}finally{setBusy(false)}}
  async function archive(id:string){if(!supabase||!confirm('Archiver cet actif et conserver son historique ?'))return;const {error}=await supabase.from('actifs').update({archived_at:new Date().toISOString(),est_actif:false}).eq('id',id);if(error)setErr(error.message);else void load()}
   if(tab==='import-av') return <div className="module-page"><div className="page-heading"><div><span className="eyebrow">ÉPARGNE & INVESTISSEMENTS</span><h1>Import assurance-vie</h1><p className="muted">Importer un relevé de supports en conservant les valorisations historiques.</p></div></div><div className="tab-strip">{['placements','dca','crypto','av-pierre','av-marion','pea-pierre','pea-marion','analyse','import-av'].map(t=><button key={t} className={tab===t?'selected':''} onClick={()=>setTab(t)}>{t==='dca'?'DCA':t==='crypto'?'Crypto':t==='analyse'?'Analyse':t==='import-av'?'Import AV':t==='av-pierre'?'AV Pierre':t==='av-marion'?'AV Marion':t==='pea-pierre'?'PEA Pierre':t==='pea-marion'?'PEA Marion':'Placements'}</button>)}</div><AssuranceVieImport foyerId={foyerId} userId={userId} accounts={accounts}/></div>
