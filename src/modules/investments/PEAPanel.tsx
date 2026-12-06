@@ -36,7 +36,6 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const current=useMemo(()=>assets.map(a=>({asset:a,valuation:values.find(v=>v.actif_id===a.id&&v.date_valorisation.slice(0,7)===displayMonth)})),[assets,values,displayMonth]).filter(x=>x.valuation)
  const totalValue=current.reduce((s,x)=>s+Number(x.valuation?.valeur_totale||0),0)
  const monthValuationDate=current.map(x=>x.valuation?.date_valorisation||'').sort().slice(-1)[0]||'—'
- const monthStart=displayMonth+'-01'
  const [displayYear,displayMonthNumber]=displayMonth.split('-').map(Number)
  const localDate=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
  const monthEnd=localDate(new Date(displayYear,displayMonthNumber,0))
@@ -62,7 +61,7 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
    for(const a of assets){
     const previous=values.filter(v=>v.actif_id===a.id).sort((x,y)=>y.date_valorisation.localeCompare(x.date_valorisation))[0]
     const value=Number(total||0)*Number(draft[a.id]||0)/100
-    const {error:ie}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:a.id,date_valorisation:date,valeur_totale:value,quantite:previous?.quantite??null,prix_unitaire:null,origine:'manuelle',version:(previous?.version??0)+1,valorisation_precedente_id:previous?.id??null,commentaire:'Mise à jour portefeuille PEA',created_by:userId})
+    const {error:ie}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:a.id,date_valorisation:date,valeur_totale:value,quantite:previous?.quantite??null,prix_unitaire:null,origine:'manuelle',version:(previous?.version??0)+1,valorisation_precedente_id:previous?.id??null,commentaire:previous?.commentaire??'Mise à jour portefeuille PEA',created_by:userId})
     if(ie)throw ie
    }
    setShowUpdate(false);await load()
