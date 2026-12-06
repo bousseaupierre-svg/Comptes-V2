@@ -10,7 +10,6 @@ type Asset = { id: string; nom: string; code_isin: string | null; archived_at: s
 type Valuation = { id: string; actif_id: string; version: number }
 
 const money = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n)
-const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
 function numberValue(value: string) {
   const cleaned = value.trim().replace(/[\s\u00a0\u202f€%]/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.')
   const n = Number(cleaned)
@@ -138,7 +137,6 @@ export default function PEACsvImport({ foyerId, userId, account, onImported }: {
       const snapshot = assets.filter(a => a.code_isin).map(asset => ({
         asset, holding: asset.code_isin ? holdingByIsin.get(asset.code_isin.toUpperCase()) : undefined
       }))
-      let inserted = 0
       for (const { asset, holding } of snapshot) {
         const previous = currentByAsset.get(asset.id)
         const h = holding
@@ -156,7 +154,6 @@ export default function PEACsvImport({ foyerId, userId, account, onImported }: {
           valorisation_precedente_id: previous?.id ?? null, commentaire: comment, created_by: userId
         })
         if (error) throw error
-        inserted++
       }
       setMessage('Import terminé : ' + holdings.length + ' titre(s) présents, ' +
         Math.max(0, snapshot.length - holdings.length) + ' titre(s) absent(s) valorisé(s) à zéro pour cette date. Total du PEA : ' + money(total) + '.')
