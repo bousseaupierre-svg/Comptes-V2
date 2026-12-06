@@ -38,7 +38,6 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const monthValuationDate=current.map(x=>x.valuation?.date_valorisation||'').sort().slice(-1)[0]||'—'
  const [displayYear,displayMonthNumber]=displayMonth.split('-').map(Number)
  const localDate=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
- const monthEnd=localDate(new Date(displayYear,displayMonthNumber,0))
  const previousMonthEnd=localDate(new Date(displayYear,displayMonthNumber-1,0))
  const costBasis=(rows:Valuation[])=>rows.reduce((sum,v)=>{const pru=v.commentaire?.match(/(?:PRU|prix de revient)\s*([0-9]+(?:[.,][0-9]+)?)/i);return sum+(pru?Number(pru[1].replace(',','.'))*Number(v.quantite||0):0)},0)
  const currentRows=current.map(x=>x.valuation!).filter(Boolean)
