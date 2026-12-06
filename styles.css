@@ -229,3 +229,7 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 /* Réorganisation des supports AV et PEA */
 .reorderable-row{cursor:grab;transition:background .15s ease,opacity .15s ease}.reorderable-row:active{cursor:grabbing}.reorderable-row.is-dragging{opacity:.42;background:#f3f6fb}.drag-handle{display:grid;place-items:center;flex:none;color:#9aa6b6;cursor:grab;padding:5px;touch-action:none}.order-actions{display:flex;align-items:center;gap:3px}.order-actions .icon-btn{width:28px;height:28px}.order-actions .icon-btn:disabled{opacity:.25;cursor:not-allowed}.reorderable-row .icon-btn{flex:none}
 @media(max-width:560px){.reorderable-row{gap:5px}.drag-handle{padding:3px}.order-actions{gap:0}.order-actions .icon-btn{width:25px;height:27px}}
+
+
+/* Onglets des modules : affichage sur plusieurs lignes sur mobile */
+@media(max-width:700px){.module-page>.tab-strip{flex-wrap:wrap;overflow-x:visible}.module-page>.tab-strip button{flex:1 1 calc(25% - 7px);min-width:0;text-align:center;padding:9px 5px}}
