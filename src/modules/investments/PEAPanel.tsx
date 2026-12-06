@@ -10,7 +10,7 @@ const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'
 const today=()=>new Date().toISOString().slice(0,10)
 
 export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:string;userId:string;account:Account;onTabChange:(tab:string)=>void}){
- const [assets,setAssets]=useState<Asset[]>([]),[values,setValues]=useState<Valuation[]>([]),[transactions,setTransactions]=useState<{montant:number;date_operation:string}[]>([])
+ const [assets,setAssets]=useState<Asset[]>([]),[values,setValues]=useState<Valuation[]>([])
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[showUpdate,setShowUpdate]=useState(false),[showAdd,setShowAdd]=useState(false),[showImport,setShowImport]=useState(false)
  const [date,setDate]=useState(today()),[total,setTotal]=useState(''),[draft,setDraft]=useState<Record<string,string>>({})
  const [selectedMonth,setSelectedMonth]=useState('')
@@ -19,16 +19,14 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const load=async()=>{
   if(!supabase)return
   setError('')
-  const [{data:a,error:ae},{data:v,error:ve},{data:cat,error:ce}]=await Promise.all([
+  const [{data:a,error:ae},{data:v,error:ve}]=await Promise.all([
    supabase.from('actifs').select('id,nom,code_isin,type_actif,ordre').eq('foyer_id',foyerId).eq('compte_id',account.id).is('archived_at',null).order('ordre',{ascending:true,nullsFirst:false}).order('nom'),
    supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,version,quantite,commentaire').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false})
   ]) 
-  if(ae||ve||ce){setError(ae?.message||ve?.message||ce?.message||'Erreur de chargement');return}
+  if(ae||ve){setError(ae?.message||ve?.message||'Erreur de chargement');return}
   const aa=(a??[]) as Asset[],vv=(v??[]) as Valuation[]
   setAssets(aa);setValues(vv.filter(x=>aa.some(y=>y.id===x.actif_id)))
-  const holder=account.nom.toLowerCase().includes('marion')?'Marion':'Pierre'
-  const payer=accounts.find(x=>x.nom.trim().toLowerCase()===holder.toLowerCase())
-  if(payer&&cat?.id){const {data:tx,error:te}=await supabase.from('transactions').select('montant,date_operation').eq('foyer_id',foyerId).eq('compte_id',payer.id).eq('categorie_id',cat.id).is('archived_at',null);if(te)setError(te.message);else setTransactions((tx??[]).map(x=>({montant:Number(x.montant||0),date_operation:x.date_operation})))}else setTransactions([])
+
  }
  useEffect(()=>{void load()},[foyerId,account.id])
  const availableMonths=useMemo(()=>Array.from(new Set(values.map(v=>v.date_valorisation.slice(0,7)))).sort(),[values])
@@ -46,13 +44,11 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const costBasis=(rows:Valuation[])=>rows.reduce((sum,v)=>{const pru=v.commentaire?.match(/(?:PRU|prix de revient)\\s*([0-9]+(?:[.,][0-9]+)?)/i);return sum+(pru?Number(pru[1].replace(',','.'))*Number(v.quantite||0):0)},0)
  const currentRows=current.map(x=>x.valuation!).filter(Boolean)
  const investedFromImports=costBasis(currentRows)
- const investedFromTransactions=transactions.filter(t=>t.date_operation<=monthEnd).reduce((s,t)=>s+Math.max(0,-t.montant),0)
- const invested=investedFromImports||investedFromTransactions
+ const invested=investedFromImports
  const previousRows=assets.map(asset=>values.filter(v=>v.actif_id===asset.id&&v.date_valorisation<=previousMonthEnd).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0]).filter(Boolean) as Valuation[]
  const previousValue=previousRows.reduce((s,v)=>s+Number(v.valeur_totale||0),0)
  const previousInvested=costBasis(previousRows)
- const monthlyContribution=transactions.filter(t=>t.date_operation>=monthStart&&t.date_operation<=monthEnd).reduce((s,t)=>s+Math.max(0,-t.montant),0)
- const monthlyInvestedChange=investedFromImports&&previousInvested?investedFromImports-previousInvested:monthlyContribution
+ const monthlyInvestedChange=investedFromImports&&previousInvested?investedFromImports-previousInvested:0
  const totalGain=totalValue-invested
  const monthlyGain=totalValue-previousValue-monthlyInvestedChange
  function changeMonth(delta:number){const index=availableMonths.indexOf(displayMonth),next=availableMonths[index+delta];if(next)setSelectedMonth(next)}
