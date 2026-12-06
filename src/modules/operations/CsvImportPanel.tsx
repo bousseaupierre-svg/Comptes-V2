@@ -35,9 +35,11 @@ function parseCsv(text: string, accounts: Account[]) {
   let account=accounts[0]
   if(bourso){
    const number=digits(cells[accountNumberCol]??'')
-   account=accountByNumber.get(number)??accounts.find(a=>a.nom.toLowerCase()===(cells[accountLabelCol]??'').trim().toLowerCase())??account
+   const matched=accountByNumber.get(number)??accounts.find(a=>a.nom.toLowerCase()===(cells[accountLabelCol]??'').trim().toLowerCase())
+   if(matched)account=matched
    const balance=amountValue(cells[balanceCol]??'')
-   if(account&&Number.isFinite(balance)&&String(cells[balanceCol]??'').trim()!=='')balances.push({accountId:account.id,date,balance})
+   // Boursorama exports are ordered newest first: keep the first (latest) end-of-operation balance for each account/day.
+   if(matched&&Number.isFinite(balance)&&String(cells[balanceCol]??'').trim()!==''&&!balances.some(x=>x.accountId===matched.id&&x.date===date))balances.push({accountId:matched.id,date,balance})
   }
   const raw:Record<string,string>={}
   headers.forEach((h,j)=>{const key=h||'colonne_'+j;raw[headers.slice(0,j).filter(x=>x===h).length?key+'_'+j:key]=cells[j]??''})
