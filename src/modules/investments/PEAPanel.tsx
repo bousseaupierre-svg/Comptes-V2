@@ -43,11 +43,11 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const costBasis=(rows:Valuation[])=>rows.reduce((sum,v)=>{const pru=v.commentaire?.match(/(?:PRU|prix de revient)\s*([0-9]+(?:[.,][0-9]+)?)/i);return sum+(pru?Number(pru[1].replace(',','.'))*Number(v.quantite||0):0)},0)
  const currentRows=current.map(x=>x.valuation!).filter(Boolean)
  const investedFromImports=costBasis(currentRows)
- const invested=investedFromImports
+ const invested=investedFromImports>0?investedFromImports:totalValue
  const previousRows=assets.map(asset=>values.filter(v=>v.actif_id===asset.id&&v.date_valorisation<=previousMonthEnd).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0]).filter(Boolean) as Valuation[]
  const previousValue=previousRows.reduce((s,v)=>s+Number(v.valeur_totale||0),0)
  const previousInvested=costBasis(previousRows)
- const monthlyInvestedChange=investedFromImports&&previousInvested?investedFromImports-previousInvested:0
+ const monthlyInvestedChange=investedFromImports>0&&previousInvested>0?investedFromImports-previousInvested:0
  const totalGain=totalValue-invested
  const monthlyGain=totalValue-previousValue-monthlyInvestedChange
  function changeMonth(delta:number){const index=availableMonths.indexOf(displayMonth),next=availableMonths[index+delta];if(next)setSelectedMonth(next)}
