@@ -45,19 +45,26 @@ export default function DcaBitcoinPanel({ foyerId, userId, accounts, onTabChange
     const amount = Number(form.amount), quantity = Number(form.quantity), fees = Number(form.fees || 0)
     if (!(amount > 0 && quantity > 0 && fees >= 0)) { setError('Saisis un montant et une quantité positifs.'); return }
     setBusy(true); setError('')
+    let saveStage = 'création du débit sur le compte Pierre'
     try {
       const account = accounts.find(a => a.nom.trim().toLocaleLowerCase('fr') === 'pierre')
       if (!account) throw new Error('Compte courant Pierre introuvable.')
       if (!categoryId) throw new Error('Catégorie DCA-Crypto introuvable.')
       const { data: tx, error: te } = await supabase.from('transactions').insert({ foyer_id: foyerId, compte_id: account.id, categorie_id: categoryId, date_operation: form.date, libelle: 'Achat DCA-Crypto BTC', montant: -(amount + fees), origine: 'manuel', created_by: userId }).select('id').single()
       if (te) throw te
+      saveStage = 'enregistrement de la quantité de BTC achetée'
       const { error: me } = await supabase.from('mouvements_actifs').insert({ foyer_id: foyerId, actif_id: asset.id, date_mouvement: form.date, type_mouvement: 'achat', quantite_delta: quantity, prix_unitaire: amount / quantity, frais: fees, transaction_id: tx.id, libelle: 'Achat DCA Bitcoin', created_by: userId })
       if (me) {
         await supabase.from('transactions').update({ archived_at: new Date().toISOString() }).eq('id', tx.id)
         throw me
       }
       setOpen(false); setForm({ date: today(), amount: '30', quantity: '', fees: '0' }); await load()
-    } catch (e) { setError(e instanceof Error ? e.message : 'Erreur lors de l’enregistrement de l’achat.') }
+    } catch (e) {
+      const detail = e && typeof e === 'object' ? e as { message?: string; details?: string; hint?: string; code?: string } : null
+      const message = detail?.message || (e instanceof Error ? e.message : String(e || 'Erreur inconnue'))
+      const extra = [detail?.code, detail?.details, detail?.hint].filter(Boolean).join(' · ')
+      setError(`Échec de ${saveStage} : ${message}${extra ? ` (${extra})` : ''}`)
+    }
     finally { setBusy(false) }
   }
   return <div className="module-page">
