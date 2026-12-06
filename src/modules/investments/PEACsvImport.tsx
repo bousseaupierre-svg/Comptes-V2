@@ -10,6 +10,7 @@ type Asset = { id: string; nom: string; code_isin: string | null; archived_at: s
 type Valuation = { id: string; actif_id: string; version: number }
 
 const money = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n)
+const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
 function numberValue(value: string) {
   const cleaned = value.trim().replace(/[\s\u00a0\u202f€%]/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.')
   const n = Number(cleaned)
