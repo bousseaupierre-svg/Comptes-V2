@@ -4,22 +4,47 @@ import { FileUp, CheckCircle2 } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
 type Account = { id: string; nom: string; numero?: string | null }
-type Parsed = { date: string; label: string; amount: number; raw: Record<string,string>; lineId?: string; accountId: string; duplicateId?: string; duplicateDate?: string }
+type Parsed = { date: string; valueDate?: string; label: string; amount: number; raw: Record<string,string>; lineId?: string; accountId: string; duplicateId?: string; duplicateDate?: string }
 type BalanceSnapshot = { accountId:string; date:string; balance:number }
 const normalize = (s: string) => s.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,80)
 const dateValue = (s: string) => { const v=s.trim(); const m=v.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{2,4})$/); if(m){let y=Number(m[3]);if(y<100)y+=2000;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')} if(/^\\d{4}-\\d{2}-\\d{2}$/.test(v))return v;return '' }
 const amountValue = (s: string) => { const v=s.replace(/[€\\s]/g,'').replace(/\\.(?=\\d{3}(?:\\D|$))/g,'').replace(',','.').replace(/[^0-9.-]/g,'');return Number(v) }
-function parseCsv(text: string) {
- const first=text.split(/\\r?\\n/,1)[0]??''; const sep=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':','
- const rows:string[][]=[];let row:string[]=[],cell='',quoted=false
- for(let i=0;i<text.length;i++){const ch=text[i];if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++}else if(ch==='"')quoted=!quoted;else if(ch===sep&&!quoted){row.push(cell);cell=''}else if((ch==='\\n'||ch==='\\r')&&!quoted){if(ch==='\\r'&&text[i+1]==='\\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell=''}else cell+=ch}
- row.push(cell);if(row.some(x=>x.trim()))rows.push(row)
- if(rows.length<2)throw new Error('Le fichier doit contenir une ligne d’en-tête et au moins une opération.')
- const headers=rows[0].map(x=>x.trim().toLocaleLowerCase('fr'))
- const find=(patterns:RegExp[])=>headers.findIndex(h=>patterns.some(p=>p.test(h)))
- const di=find([/^date/,/date.*operation/,/operation.*date/]),li=find([/libelle/,/description/,/intitule/,/label/]),ai=find([/^montant/,/^amount/,/debit/,/credit/])
- if(di<0||li<0||ai<0)throw new Error('Colonnes non reconnues. Le CSV doit contenir Date, Libellé et Montant.')
- return rows.slice(1).map(r=>({date:dateValue(r[di]??''),label:(r[li]??'').trim(),amount:amountValue(r[ai]??''),raw:Object.fromEntries(headers.map((h,j)=>[h,r[j]??'']))})).filter(x=>x.date&&x.label&&Number.isFinite(x.amount)&&x.amount!==0)
+function parseCsv(text: string, accounts: Account[]) {
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim())
+ if(lines.length<2)throw new Error('Le fichier doit contenir une ligne d’en-tête et au moins une opération.')
+ const sep=['\t','; ',','].sort((a,b)=>(lines[0].split(b).length-1)-(lines[0].split(a).length-1))[0].trim()===''?'\t':['\t',';',','].sort((a,b)=>(lines[0].split(b).length-1)-(lines[0].split(a).length-1))[0]
+ const split=(line:string)=>{const out:string[]=[];let cell='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&quoted&&line[i+1]==='"'){cell+='"';i++}else if(ch==='"')quoted=!quoted;else if(ch===sep&&!quoted){out.push(cell.trim());cell=''}else cell+=ch}out.push(cell.trim());return out}
+ const norm=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
+ const headers=split(lines[0]).map(norm), col=(name:string)=>headers.findIndex(h=>h===norm(name))
+ const bourso=col('Date Opération')>=0&&col('Date Valeur')>=0&&col('Libellé')>=0&&headers.filter(h=>h==='solde').length>=2
+ const parsed:Parsed[]=[],balances:BalanceSnapshot[]=[]
+ const digits=(s:string)=>s.replace(/\D/g,'')
+ const accountByNumber=new Map(accounts.map(a=>[digits(a.numero??''),a]).filter(([n])=>Boolean(n)) as [string,Account][])
+ const dateCol=bourso?col('Date Opération'):headers.findIndex(h=>h.startsWith('date'))
+ const valueDateCol=bourso?col('Date Valeur'):-1
+ const labelCol=bourso?col('Libellé'):headers.findIndex(h=>['libelle','description','intitule','label'].some(x=>h.includes(x)))
+ const amountCol=bourso?headers.indexOf('solde'):headers.findIndex(h=>['montant','amount','debit','credit'].some(x=>h===x||h.includes(x)))
+ const balanceCol=bourso?headers.indexOf('solde',amountCol+1):-1
+ const accountNumberCol=bourso?col('Numéro Compte'):-1
+ const accountLabelCol=bourso?col('Libellé Compte'):-1
+ if(dateCol<0||labelCol<0||amountCol<0)throw new Error(bourso?'Colonnes Boursorama non reconnues : Date Opération, Libellé et premier Solde sont requis.':'Colonnes non reconnues. Le CSV doit contenir Date, Libellé et Montant.')
+ for(let i=1;i<lines.length;i++){
+  const cells=split(lines[i]),date=dateValue(cells[dateCol]??''),valueDate=bourso?dateValue(cells[valueDateCol]??''):undefined
+  const label=(cells[labelCol]??'').trim(),amount=amountValue(cells[amountCol]??'')
+  if(!date||!label||!Number.isFinite(amount)||amount===0)continue
+  let account=accounts[0]
+  if(bourso){
+   const number=digits(cells[accountNumberCol]??'')
+   account=accountByNumber.get(number)??accounts.find(a=>a.nom.toLowerCase()===(cells[accountLabelCol]??'').trim().toLowerCase())??account
+   const balance=amountValue(cells[balanceCol]??'')
+   if(account&&Number.isFinite(balance)&&String(cells[balanceCol]??'').trim()!=='')balances.push({accountId:account.id,date,balance})
+  }
+  const raw:Record<string,string>={}
+  headers.forEach((h,j)=>{const key=h||'colonne_'+j;raw[headers.slice(0,j).filter(x=>x===h).length?key+'_'+j:key]=cells[j]??''})
+  parsed.push({date,label,amount,raw,accountId:account?.id??'',...(valueDate?{valueDate}:{})})
+ }
+ if(!parsed.length)throw new Error('Aucune opération exploitable dans ce fichier.')
+ return {parsed,balances}
 }
 
 function excelDate(value: unknown): string {
@@ -82,7 +107,7 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    if(previousImport&&previousImport.statut!=='prepare')throw new Error('Ce fichier a déjà été intégré (import '+previousImport.id+'). Aucun changement effectué.')
    let parsed:Parsed[]=[]
    if(isXlsx){const result=parseXlsx(fileBytes,accounts);parsed=result.parsed;setBalanceSnapshots(result.balances);const notes:string[]=[];if(result.unmatched.length)notes.push(result.unmatched.length+' compte(s) du classeur non reconnu(s) et ignoré(s) : '+result.unmatched.join(', '));if(result.missingSheets.length)notes.push('Onglet(s) de compte manquant(s) : '+result.missingSheets.join(', '));notes.push(result.matchedCount+' compte(s) reconnu(s) automatiquement.');setWarnings(notes)}
-   else {parsed=parseCsv(new TextDecoder().decode(fileBytes)).map(p=>({...p,accountId:accounts[0]?.id??''}))}
+   else {const result=parseCsv(new TextDecoder().decode(fileBytes),accounts);parsed=result.parsed;setBalanceSnapshots(result.balances)}
    if(!parsed.length)throw new Error('Aucune opération exploitable dans ce fichier.')
    if(previousImport){
      const savedLines:{id:string;numero_ligne:number;statut:string;compte_id:string|null}[]=[]
@@ -100,7 +125,7 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
    const dates=parsed.map(x=>x.date).sort()
    const {data:imp,error:ie}=await supabase.from('imports').insert({foyer_id:foyerId,compte_id:null,nom_fichier:file.name,empreinte_fichier:fileFingerprint,format:isXlsx?'xlsx':'csv',statut:'prepare',date_debut:dates[0],date_fin:dates[dates.length-1],nombre_lignes:parsed.length,nombre_ignorees:0,nombre_anomalies:0,created_by:userId}).select('id').single()
    if(ie)throw ie
-   const payload=parsed.map((p,i)=>({foyer_id:foyerId,import_id:imp.id,numero_ligne:i+1,compte_id:p.accountId||null,donnees_brutes:p.raw,donnees_normalisees:{date_operation:p.date,libelle:p.label,montant:p.amount,compte_id:p.accountId},date_operation:p.date,libelle_original:p.label,libelle_normalise:normalize(p.label),montant:p.amount,empreinte_ligne:normalize(p.label)+'|'+p.date+'|'+p.amount,statut:'a_verifier'}))
+   const payload=parsed.map((p,i)=>({foyer_id:foyerId,import_id:imp.id,numero_ligne:i+1,compte_id:p.accountId||null,donnees_brutes:p.raw,donnees_normalisees:{date_operation:p.date,date_valeur:p.valueDate??p.date,libelle:p.label,montant:p.amount,compte_id:p.accountId},date_operation:p.date,date_valeur:p.valueDate??p.date,libelle_original:p.label,libelle_normalise:normalize(p.label),montant:p.amount,empreinte_ligne:normalize(p.label)+'|'+p.date+'|'+p.amount,statut:'a_verifier'}))
    const lines:{id:string;numero_ligne:number}[]=[]
    for(let i=0;i<payload.length;i+=100){const chunk=payload.slice(i,i+100);const {data:batch,error:le}=await supabase.from('imports_lignes').insert(chunk).select('id,numero_ligne');if(le)throw le;if((batch??[]).length!==chunk.length)throw new Error('Enregistrement incomplet des lignes '+(i+1)+' à '+(i+chunk.length)+'.');lines.push(...(batch??[]))}
    if(lines.length!==payload.length)throw new Error('Toutes les lignes préparées n’ont pas reçu leur identifiant. Relance la préparation du fichier.')
