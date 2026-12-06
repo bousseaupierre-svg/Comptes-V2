@@ -36,7 +36,8 @@ export default function InvestmentsPage({foyerId,userId,accounts}:{foyerId:strin
  const cryptoHistoryDates=Array.from(new Set(cryptoHistory.map(v=>v.date_valorisation))).sort()
  const cryptoHistoryPoints=cryptoHistoryDates.map(date=>{const snapshot=cryptoSnapshotAt(date);const kraken=snapshot.filter(x=>(accountMap.get(x.asset.compte_id)?.nom||'').toLowerCase().includes('kraken')).reduce((sum,x)=>sum+Number(x.valuation.valeur_totale||0),0);const ledger=snapshot.filter(x=>(accountMap.get(x.asset.compte_id)?.nom||'').toLowerCase().includes('ledger')).reduce((sum,x)=>sum+Number(x.valuation.valeur_totale||0),0);const cash=snapshot.filter(x=>cryptoKey(x.asset.nom)==='Euro').reduce((sum,x)=>sum+Number(x.valuation.valeur_totale||0),0);return {date,total:kraken+ledger,kraken,ledger,cash}}).filter(x=>x.total>0)
  const cryptoChartMax=Math.max(1,...cryptoHistoryPoints.map(x=>x.total))
- const cryptoChartPoints=(key:'total'|'kraken'|'ledger')=>cryptoHistoryPoints.map((p,i)=>{const x=cryptoHistoryPoints.length>1?i*640/(cryptoHistoryPoints.length-1):320,y=12+(cryptoChartMax-p[key])/cryptoChartMax*172;return x+','+y}).join(' ') async function refreshCryptoPrices(){
+ const cryptoChartPoints=(key:'total'|'kraken'|'ledger')=>cryptoHistoryPoints.map((p,i)=>{const x=cryptoHistoryPoints.length>1?i*640/(cryptoHistoryPoints.length-1):320,y=12+(cryptoChartMax-p[key])/cryptoChartMax*172;return x+','+y}).join(' ')
+ async function refreshCryptoPrices(){
   if(!supabase)return
   setCryptoBusy(true);setErr('')
   try{
