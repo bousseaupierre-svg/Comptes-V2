@@ -39,6 +39,8 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const [displayYear,displayMonthNumber]=displayMonth.split('-').map(Number)
  const localDate=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
  const previousMonthEnd=localDate(new Date(displayYear,displayMonthNumber-1,0))
+ const latentGain=(rows:Valuation[])=>rows.reduce((sum,v)=>{const match=v.commentaire?.match(/\+\/-\s*value latente\s*([-+]?[0-9]+(?:[.,][0-9]+)?)/i);return sum+(match?Number(match[1].replace(',','.')):0)},0)
+ const hasLatentGain=(rows:Valuation[])=>rows.length>0&&rows.every(v=>/\+\/-\s*value latente\s*[-+]?[0-9]+(?:[.,][0-9]+)?/i.test(v.commentaire||''))
  const costBasis=(rows:Valuation[])=>rows.reduce((sum,v)=>{const pru=v.commentaire?.match(/(?:PRU|prix de revient)\s*([0-9]+(?:[.,][0-9]+)?)/i);return sum+(pru?Number(pru[1].replace(',','.'))*Number(v.quantite||0):0)},0)
  const currentRows=current.map(x=>x.valuation!).filter(Boolean)
  const investedFromImports=costBasis(currentRows)
@@ -46,9 +48,9 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const previousRows=assets.map(asset=>values.filter(v=>v.actif_id===asset.id&&v.date_valorisation<=previousMonthEnd).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0]).filter(Boolean) as Valuation[]
  const previousValue=previousRows.reduce((s,v)=>s+Number(v.valeur_totale||0),0)
  const previousInvested=costBasis(previousRows)
- const monthlyInvestedChange=investedFromImports>0&&previousInvested>0?investedFromImports-previousInvested:0
- const totalGain=totalValue-invested
- const monthlyGain=totalValue-previousValue-monthlyInvestedChange
+ const totalGain=hasLatentGain(currentRows)?latentGain(currentRows):totalValue-invested
+ const previousGain=hasLatentGain(previousRows)?latentGain(previousRows):(previousInvested>0?previousValue-previousInvested:null)
+ const monthlyGain=totalGain!==null&&previousGain!==null?totalGain-previousGain:null
  function changeMonth(delta:number){const index=availableMonths.indexOf(displayMonth),next=availableMonths[index+delta];if(next)setSelectedMonth(next)}
  const openUpdate=()=>{setDate(today());setTotal(String(totalValue||''));setDraft(Object.fromEntries(current.map(x=>[x.asset.id,String(totalValue>0?(Number(x.valuation?.valeur_totale||0)/totalValue*100).toFixed(2):0)])));setShowUpdate(true)}
  async function saveUpdate(e:React.FormEvent){
@@ -103,7 +105,7 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
    <article className="metric-card"><div className="metric-icon blue"><TrendingUp size={18}/></div><span className="metric-label">Montant du patrimoine</span><strong className="metric-value">{eur(totalValue)}</strong></article>
    <article className="metric-card"><span className="metric-label">Capital investi cumulé</span><strong className="metric-value">{eur(invested)}</strong></article>
    <article className="metric-card"><span className="metric-label">+/− value totale</span><strong className="metric-value" style={{color:totalGain>=0?'#16a34a':'#dc2626'}}>{eur(totalGain)}</strong></article>
-   <article className="metric-card"><span className="metric-label">+/− value mensuelle</span><strong className="metric-value" style={{color:monthlyGain>=0?'#16a34a':'#dc2626'}}>{eur(monthlyGain)}</strong></article>
+   <article className="metric-card"><span className="metric-label">+/− value mensuelle</span><strong className="metric-value" style={{color:monthlyGain===null?'inherit':monthlyGain>=0?'#16a34a':'#dc2626'}}>{monthlyGain===null?'—':eur(monthlyGain)}</strong></article>
   </section>
   <section className="surface"><div className="surface-heading"><div><h2>Portefeuille</h2><p>{current.length} ligne(s) valorisée(s) · au {monthValuationDate==='—'?'—':new Date(monthValuationDate+'T12:00:00').toLocaleDateString('fr-FR')}</p></div><div className="row"><button className="secondary-action" onClick={()=>setShowAdd(true)}><Plus size={15}/> Ajouter une ligne</button></div></div>
    <div className="operation-list">{current.map(({asset,valuation},index)=><article className={"operation-row reorderable-row"+(draggedId===asset.id?' is-dragging':'')} key={asset.id} draggable onDragStart={e=>{setDraggedId(asset.id);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',asset.id)}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain')||draggedId;if(id)moveAsset(id,asset.id);setDraggedId(null)}} onDragEnd={()=>setDraggedId(null)}><span className="drag-handle" title="Glisser pour réordonner"><GripVertical size={18}/></span><div className="operation-main"><b>{asset.nom}</b><small>{asset.code_isin||'Sans ISIN'} · {valuation?.date_valorisation||'Non valorisé'}</small></div><strong>{eur(Number(valuation?.valeur_totale||0))}</strong><div className="order-actions"><button className="icon-btn" title="Monter" disabled={index===0} onClick={()=>shiftAsset(asset.id,-1)}><ChevronUp size={15}/></button><button className="icon-btn" title="Descendre" disabled={index===assets.length-1} onClick={()=>shiftAsset(asset.id,1)}><ChevronDown size={15}/></button></div><button className="icon-btn" title="Archiver" onClick={()=>void archiveAsset(asset.id)}><Archive size={15}/></button></article>)}{!assets.length&&<div className="empty-state">Aucune ligne enregistrée dans ce PEA pour le moment.</div>}{assets.length>0&&!current.length&&<div className="empty-state">Aucune valorisation enregistrée pour ce mois. Choisis un autre mois.</div>}</div>
