@@ -12,6 +12,7 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const [assets,setAssets]=useState<Asset[]>([]),[values,setValues]=useState<Valuation[]>([])
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[showUpdate,setShowUpdate]=useState(false),[showAdd,setShowAdd]=useState(false)
  const [date,setDate]=useState(today()),[total,setTotal]=useState(''),[draft,setDraft]=useState<Record<string,string>>({})
+ const [selectedMonth,setSelectedMonth]=useState('')
  const [name,setName]=useState(''),[isin,setIsin]=useState('')
  const [draggedId,setDraggedId]=useState<string|null>(null)
  const load=async()=>{
