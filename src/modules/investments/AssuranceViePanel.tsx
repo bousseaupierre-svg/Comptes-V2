@@ -46,8 +46,9 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
   }).filter(x => x.valuation && !((x.valuation.commentaire ?? '').includes('support absent du relevé'))), [assets, values, displayMonth])
   const totalValue = current.reduce((s, x) => s + x.value, 0)
   const monthStart = displayMonth + '-01'
-  const monthEnd = new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)), 0).toISOString().slice(0, 10)
-  const previousMonthEnd = new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 0).toISOString().slice(0, 10)
+  const localDate = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
+  const monthEnd = localDate(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)), 0))
+  const previousMonthEnd = localDate(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 0))
   const invested = transactions.filter(t => t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
   const monthlyContribution = transactions.filter(t => t.date_operation >= monthStart && t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
   const previousValue = assets.reduce((sum, asset) => {
