@@ -51,8 +51,11 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
   const previousMonthEnd = localDate(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 0))
   const invested = transactions.filter(t => t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
   const monthlyContribution = transactions.filter(t => t.date_operation >= monthStart && t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
-  const previousValue = assets.reduce((sum, asset) => {
-    const previous = values.filter(v => v.actif_id === asset.id && v.date_valorisation <= previousMonthEnd)
+  // Compare only funds actually present in the selected month's statement.
+  // Funds with no current-month valuation may have been redeemed or matured;
+  // carrying their last historical value forward creates a false monthly loss.
+  const previousValue = current.reduce((sum, item) => {
+    const previous = values.filter(v => v.actif_id === item.asset.id && v.date_valorisation <= previousMonthEnd)
       .sort((a, b) => b.date_valorisation.localeCompare(a.date_valorisation))[0]
     return sum + (previous && !((previous.commentaire ?? '').includes('support absent du relevé')) ? Number(previous.valeur_totale || 0) : 0)
   }, 0)
