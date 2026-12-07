@@ -30,15 +30,15 @@ function parseCsv(text: string): Holding[] {
   const normalize = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
   const headers = split(lines[0]).map(normalize)
   const col = (patterns: string[]) => headers.findIndex(h => patterns.some(p => h === p || h.includes(p)))
-  const ix = { label: col(['libelle support']), isin: col(['isin']), weight: col(['poids']), invested: col(['encours']), quantity: col(['nb de parts', 'nombre de parts']), value: col(['val. actuelle', 'val actuelle', 'valeur actuelle']), cost: col(['prix de revient']), pnlPct: col(['+/- value (%)', 'value (%)']), pnl: col(['+/- value (€)', 'value (€)']) }
-  if ([ix.label, ix.isin, ix.quantity, ix.value].some(i => i < 0)) throw new Error('Format non reconnu. Colonnes attendues : Libellé Support, ISIN, Poids, Encours (€), NB de parts, Val. actuelle (€), Prix de revient, +/- value (%), +/- value (€).')
+  const ix = { label: col(['libelle support']), isin: col(['isin']), weight: col(['poids']), invested: col(['encours (€)', 'encours']), quantity: col(['nb de parts', 'nombre de parts']), value: col(['val. actuelle', 'val actuelle', 'valeur actuelle']), cost: col(['prix de revient']), pnlPct: col(['+/- value (%)', 'value (%)']), pnl: col(['+/- value (€)', 'value (€)']) }
+  if ([ix.label, ix.isin, ix.quantity, ix.invested].some(i => i < 0)) throw new Error('Format non reconnu. Colonnes attendues : Libellé Support, ISIN, Poids, Encours (€), NB de parts, Val. actuelle (€), Prix de revient, +/- value (%), +/- value (€).')
   const parsed = lines.slice(1).map((line, index) => {
     const c = split(line)
     const get = (i: number) => i < 0 ? '' : (c[i] ?? '')
     const h: Holding = {
       label: get(ix.label), isin: get(ix.isin).toUpperCase(), weight: ix.weight < 0 ? 0 : parseNumber(get(ix.weight)),
       invested: ix.invested < 0 ? 0 : parseNumber(get(ix.invested)), quantity: parseNumber(get(ix.quantity)),
-      value: parseNumber(get(ix.value)), cost: ix.cost < 0 ? 0 : parseNumber(get(ix.cost)),
+      value: parseNumber(get(ix.invested)), cost: ix.cost < 0 ? 0 : parseNumber(get(ix.cost)),
       pnlPct: ix.pnlPct < 0 ? 0 : parseNumber(get(ix.pnlPct)), pnl: ix.pnl < 0 ? 0 : parseNumber(get(ix.pnl))
     }
     if (!h.label || !h.isin) throw new Error('Ligne ' + (index + 2) + ' : libellé et ISIN obligatoires.')
@@ -162,8 +162,8 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
     {error && <div className="error-box">{error}</div>}
     {message && <p className="muted">{message}</p>}
     {holdings.length > 0 && <>
-      <div className="surface-heading"><div><h3>Aperçu · {holdings.length} supports</h3><p>Total valorisé : <b>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(total)}</b></p></div></div>
-      <div className="operation-list">{holdings.map((h) => <div className="data-card" key={h.isin}><div><b>{h.label}</b><small>{h.isin} · {h.quantity.toLocaleString('fr-FR')} parts · {h.weight.toLocaleString('fr-FR')}%</small></div><strong>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(h.value)}</strong></div>)}</div>
+      <div className="surface-heading"><div><h3>Aperçu · {holdings.length} supports</h3><p>Total encours (€) : <b>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(total)}</b></p></div></div>
+      <div className="operation-list">{holdings.map((h) => <div className="data-card" key={h.isin}><div><b>{h.label}</b><small>{h.isin} · {h.quantity.toLocaleString('fr-FR')} parts · {h.weight.toLocaleString('fr-FR')}% · encours</small></div><strong>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(h.value)}</strong></div>)}</div>
       <button className="primary-action" disabled={busy || !accountId || !date} onClick={() => void importSnapshot()}>{busy ? 'Import en cours…' : 'Importer / remplacer cette date'}</button>
     </>}
   </section>
