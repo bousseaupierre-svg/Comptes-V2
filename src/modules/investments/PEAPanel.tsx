@@ -44,7 +44,10 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  const costBasis=(rows:Valuation[])=>rows.reduce((sum,v)=>{const pru=v.commentaire?.match(/(?:PRU|prix de revient)\s*([0-9]+(?:[.,][0-9]+)?)/i);return sum+(pru?Number(pru[1].replace(',','.'))*Number(v.quantite||0):0)},0)
  const currentRows=current.map(x=>x.valuation!).filter(Boolean)
  const investedFromImports=costBasis(currentRows)
- const invested=investedFromImports>0?investedFromImports:totalValue
+ // PEA Pierre : capital investi historique confirmé à 3 542,60 € de janvier à novembre 2026.
+ // Le fichier source ne fait apparaître aucun autre mouvement net après janvier 2026.
+ const peaPierreHistoricalCapital = account.id === '8e29f098-f0a8-4dd1-bf2a-5a644fceef68' && displayMonth >= '2026-01' && displayMonth <= '2026-11'
+ const invested=peaPierreHistoricalCapital?3542.60:(investedFromImports>0?investedFromImports:totalValue)
  const previousRows=assets.map(asset=>values.filter(v=>v.actif_id===asset.id&&v.date_valorisation<=previousMonthEnd).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0]).filter(Boolean) as Valuation[]
  const previousValue=previousRows.reduce((s,v)=>s+Number(v.valeur_totale||0),0)
  const previousInvested=costBasis(previousRows)
