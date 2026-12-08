@@ -6,7 +6,7 @@ type OwnerShare = { id: string; nom: string; quote_part: number }
 type Account = { id: string; nom: string; typeCode?: string; configuration?: Record<string, unknown> | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null; date_acquisition: string | null }
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
-type Loan = { id: string; bien_id: string; compte_id?: string | null; nom: string; archived_at?: string | null; crd_note?: number }
+type Loan = { id: string; bien_id: string; compte_id?: string | null; nom: string; archived_at?: string | null; crd_note?: number; capital_initial?: number; date_deblocage?: string | null; date_premiere_echeance?: string | null }
 type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
 type AccountSnapshot = { compte_id: string; date_solde: string; solde: number }
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
@@ -45,7 +45,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const [p, v, l, ph, a, fo, ft] = await Promise.all([
       supabase.from('biens_immobiliers').select('id,nom,compte_id,notes,date_acquisition').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
-      supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at').eq('foyer_id', foyerId).is('archived_at', null),
+      supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at,capital_initial,date_deblocage,date_premiere_echeance').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: true }),
       supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('operations_fiscales').select('id,date_operation,reduction_estimee,deja_traite,taux_deja_traite').eq('foyer_id',foyerId).is('archived_at',null),
@@ -142,7 +142,11 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       const currentMonth = today().slice(0, 7)
       const debt = loans.reduce((sum, loan) => {
         const d = latestBefore(loanHistory, 'pret_id', 'date_echeance', loan.id, end)
-        const balance = d ? Number(d.capital_restant_du) || 0 : (month === currentMonth ? Number(loan.crd_note) || 0 : 0)
+        const property = properties.find(p => p.id === loan.bien_id)
+        const startDate = loan.date_deblocage ?? property?.date_acquisition ?? loan.date_premiere_echeance
+        const loanStarted = !!startDate && month >= startDate.slice(0, 7)
+        // Avant la première échéance, le capital initial existe déjà : ne pas afficher artificiellement un patrimoine sans dette.
+        const balance = d ? Number(d.capital_restant_du) || 0 : (loanStarted && Number(loan.capital_initial) > 0 ? Number(loan.capital_initial) : month === currentMonth ? Number(loan.crd_note) || 0 : 0)
         return sum + Math.max(0, balance)
       }, 0)
       const fiscalClaim = fiscalOperations.filter(op=>op.date_operation<=end).reduce((sum,op)=>{const done=(op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id&&t.date_traitement<=end).reduce((s,t)=>s+Number(t.taux_traite),0);return sum+Number(op.reduction_estimee)*Math.max(0,1-done/100)},0)
