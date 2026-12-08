@@ -101,7 +101,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const accountValue = useCallback((a: Account) => {
     const balance = Number(a.balance) || 0
     const assetTotal = currentAssetByAccount.get(a.id) ?? 0
-    if (a.typeCode === 'compte_crypto') return Math.max(balance, assetTotal)
+    if (['compte_crypto', 'assurance_vie', 'pea', 'plateforme_investissement'].includes(a.typeCode ?? '')) return Math.max(balance, assetTotal)
     if (a.typeCode === 'investissement_prive') return Math.max(balance, assetTotal, Number(a.configuration?.montant_initial) || 0)
     if (a.balance == null) return assetTotal
     return balance
@@ -128,7 +128,8 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         }, 0)
         const currentMonth = today().slice(0, 7)
         const initialInvestment = month === currentMonth && account.typeCode === 'investissement_prive' ? Number(account.configuration?.montant_initial) || 0 : 0
-        return sum + (account.typeCode === 'compte_crypto' || account.typeCode === 'investissement_prive' && month === currentMonth || !snapshot ? Math.max(balance, positions, initialInvestment) : balance)
+        const usesAssetValuation = ['compte_crypto', 'assurance_vie', 'pea', 'plateforme_investissement'].includes(account.typeCode ?? '')
+        return sum + (usesAssetValuation || account.typeCode === 'investissement_prive' && month === currentMonth || !snapshot ? Math.max(balance, positions, initialInvestment) : balance)
       }, 0)
       const realEstate = properties.reduce((sum, property) => {
         if (property.date_acquisition && month < property.date_acquisition.slice(0, 7)) return sum
