@@ -90,6 +90,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
 
   const currentAssetByAccount = useMemo(() => {
     const byId = new Map(assets.map(x => [x.id, x]))
+    const accountById = new Map(accounts.map(x => [x.id, x]))
     const latestByAsset = new Map<string, AssetValue>()
     for (const v of assetValues) {
       if (!latestByAsset.has(v.actif_id)) latestByAsset.set(v.actif_id, v)
@@ -103,14 +104,15 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     }
     const totals = new Map<string, number>()
     for (const [assetId, v] of latestByAsset) {
-      const account = byId.get(assetId)
-      if (!account?.compte_id) continue
+      const asset = byId.get(assetId)
+      if (!asset?.compte_id) continue
+      const account = accountById.get(asset.compte_id)
       // AV et PEA : ne retenir que les supports présents dans le dernier relevé du compte.
-      if (['assurance_vie', 'pea'].includes(account.typeCode ?? '') && v.date_valorisation !== latestDateByAccount.get(account.compte_id)) continue
-      totals.set(account.compte_id, (totals.get(account.compte_id) ?? 0) + (Number(v.valeur_totale) || 0))
+      if (['assurance_vie', 'pea'].includes(account?.typeCode ?? '') && v.date_valorisation !== latestDateByAccount.get(asset.compte_id)) continue
+      totals.set(asset.compte_id, (totals.get(asset.compte_id) ?? 0) + (Number(v.valeur_totale) || 0))
     }
     return totals
-  }, [assets, assetValues])
+  }, [accounts, assets, assetValues])
 
   const accountValue = useCallback((a: Account) => {
     const balance = Number(a.balance) || 0
