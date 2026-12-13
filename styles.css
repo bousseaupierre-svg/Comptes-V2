@@ -233,3 +233,15 @@ html,body,#root{max-width:100%;overflow-x:hidden}
 
 /* Onglets des modules : affichage sur plusieurs lignes sur mobile */
 @media(max-width:700px){.module-page>.tab-strip{flex-wrap:wrap;overflow-x:visible}.module-page>.tab-strip button{flex:1 1 calc(25% - 7px);min-width:0;text-align:center;padding:9px 5px}}
+
+
+/* Navigation persistante : entête global et sélecteurs de mois */
+html,body,#root{overflow-x:clip}
+.main-area{padding-top:69px}
+.topbar{position:fixed;top:env(safe-area-inset-top);left:248px;right:0;width:auto;z-index:50}
+.operations-month-navigation,.month-navigator{position:sticky;top:calc(env(safe-area-inset-top) + 69px);z-index:40;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding-top:8px;padding-bottom:8px;border-bottom:1px solid #e9edf3}
+@media(max-width:700px){
+  .main-area{padding-top:60px}
+  .topbar{left:0;height:60px}
+  .operations-month-navigation,.month-navigator{top:calc(env(safe-area-inset-top) + 60px)}
+}
