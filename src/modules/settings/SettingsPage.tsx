@@ -4,7 +4,9 @@ import {supabase} from '../../../supabase'
 
 type C={id:string;nom:string;type:string;systeme:boolean;actif:boolean;archived_at:string|null;categorie_parent_id:string|null}
 type R={id:string;nom:string;valeur_recherche:string;categorie_id:string;priorite:number;mode_correspondance:string;actif:boolean;archived_at:string|null}
-type AccountOrder={id:string;nom:string;ordre_affichage:number}
+type AccountOrder={id:string;nom:string;ordre_affichage:number;typeCode:string}
+const accountGroup=(code:string)=>code==='compte_courant'?'current':code==='livret_epargne'?'savings':'placements'
+const accountGroupLabel=(key:string)=>key==='current'?'Comptes courants':key==='savings'?'Livrets et épargne':'Placements'
 
 export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyerId:string;accounts:AccountOrder[];onAccountsUpdated:()=>void}){
  const [tab,setTab]=useState('categories')
@@ -33,6 +35,9 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  const [accountOrder,setAccountOrder]=useState<AccountOrder[]>([])
  const [draggedId,setDraggedId]=useState<string|null>(null)
  const [savingOrder,setSavingOrder]=useState(false)
+ const [salaryCategoryIds,setSalaryCategoryIds]=useState<string[]>([])
+ const [rentSaintDenis,setRentSaintDenis]=useState('1407')
+ const [savingConfig,setSavingConfig]=useState(false)
  const parents=useMemo(()=>cats.filter(c=>!c.categorie_parent_id),[cats])
  const children=(id:string)=>cats.filter(c=>c.categorie_parent_id===id)
  const activeCats=cats.filter(c=>c.actif&&!c.archived_at)
@@ -40,26 +45,40 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  async function load(){
   if(!supabase)return
   setErr('')
-  const [c,r]=await Promise.all([
+  const [c,r,p]=await Promise.all([
    supabase.from('categories').select('id,nom,type,systeme,actif,archived_at,categorie_parent_id').or('foyer_id.is.null,foyer_id.eq.'+foyerId).order('nom'),
-   supabase.from('regles_categorisation').select('id,nom,valeur_recherche,categorie_id,priorite,mode_correspondance,actif,archived_at').eq('foyer_id',foyerId).order('priorite',{ascending:false})
+   supabase.from('regles_categorisation').select('id,nom,valeur_recherche,categorie_id,priorite,mode_correspondance,actif,archived_at').eq('foyer_id',foyerId).order('priorite',{ascending:false}),
+   supabase.from('parametres_analyse').select('salaire_category_ids,loyer_saint_denis').eq('foyer_id',foyerId).maybeSingle()
   ])
   if(c.error)setErr(c.error.message);else setCats((c.data??[]) as C[])
   if(r.error)setErr(r.error.message);else setRules((r.data??[]) as R[])
+  if(p.error)setErr(p.error.message);else if(p.data){setSalaryCategoryIds(p.data.salaire_category_ids??[]);setRentSaintDenis(String(p.data.loyer_saint_denis??1407))}else{setSalaryCategoryIds(((c.data??[]) as C[]).filter(x=>x.nom.toLocaleLowerCase('fr')==='salaire'&&x.actif&&!x.archived_at).map(x=>x.id));setRentSaintDenis('1407')}
  }
  useEffect(()=>{void load()},[foyerId])
  useEffect(()=>{setAccountOrder([...accounts].sort((a,b)=>a.ordre_affichage-b.ordre_affichage||a.nom.localeCompare(b.nom,'fr')))},[accounts])
+ const accountGroups=useMemo(()=>['current','savings','placements'].map(key=>({key,label:accountGroupLabel(key),items:accountOrder.filter(a=>accountGroup(a.typeCode)===key)})),[accountOrder])
  function moveAccount(targetId:string){
   if(!draggedId||draggedId===targetId)return
-  setAccountOrder(old=>{const next=[...old],from=next.findIndex(x=>x.id===draggedId),to=next.findIndex(x=>x.id===targetId);if(from<0||to<0)return old;const [item]=next.splice(from,1);next.splice(to,0,item);return next})
+  setAccountOrder(old=>{const source=old.find(x=>x.id===draggedId),target=old.find(x=>x.id===targetId);if(!source||!target||accountGroup(source.typeCode)!==accountGroup(target.typeCode))return old;const key=accountGroup(source.typeCode),items=old.filter(x=>accountGroup(x.typeCode)===key),from=items.findIndex(x=>x.id===draggedId),to=items.findIndex(x=>x.id===targetId);const [item]=items.splice(from,1);items.splice(to,0,item);let i=0;return old.map(x=>accountGroup(x.typeCode)===key?items[i++]:x)})
  }
- async function saveAccountOrder(){
+ async function saveAccountOrder(groupKey:string){
   if(!supabase||!draggedId)return
   const client=supabase;setDraggedId(null);setSavingOrder(true)
-  const results=await Promise.all(accountOrder.map((a,i)=>client.from('comptes').update({ordre_affichage:(i+1)*10}).eq('foyer_id',foyerId).eq('id',a.id)))
+  const base=groupKey==='current'?10000:groupKey==='savings'?20000:30000
+  const rows=accountOrder.filter(a=>accountGroup(a.typeCode)===groupKey)
+  const results=await Promise.all(rows.map((a,i)=>client.from('comptes').update({ordre_affichage:base+(i+1)*10}).eq('foyer_id',foyerId).eq('id',a.id)))
   const failed=results.find(x=>x.error)
   if(failed?.error)setErr(failed.error.message);else onAccountsUpdated()
   setSavingOrder(false)
+ }
+ async function saveSavingsConfig(){
+  if(!supabase)return
+  const rent=Number(rentSaintDenis.replace(',','.'))
+  if(!Number.isFinite(rent)||rent<0){setErr('Le loyer doit être un montant positif ou nul.');return}
+  setSavingConfig(true);setErr('')
+  const {error}=await supabase.from('parametres_analyse').upsert({foyer_id:foyerId,salaire_category_ids:salaryCategoryIds,loyer_saint_denis:rent,updated_at:new Date().toISOString()},{onConflict:'foyer_id'})
+  if(error)setErr(error.message)
+  setSavingConfig(false)
  }
  async function addCategory(){
   if(!supabase||!name.trim())return
@@ -110,8 +129,8 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  const visibleCategories=parents.filter(c=>showArchived||(!c.archived_at&&c.actif))
  const visibleRules=rules.filter(r=>showArchived||(!r.archived_at&&r.actif))
  return <div className="module-page">
-  <div className="page-heading"><div><span className="eyebrow">CONFIGURATION</span><h1>Paramètres</h1><p className="muted">Gestion manuelle des catégories, sous-catégories et règles automatiques.</p></div><button className="secondary-action" onClick={()=>void load()}><RefreshCw size={14}/> Actualiser</button></div>
-  <div className="tab-strip"><button className={tab==='categories'?'selected':''} onClick={()=>setTab('categories')}>Catégories</button><button className={tab==='rules'?'selected':''} onClick={()=>setTab('rules')}>Règles de catégorisation</button><button className={tab==='order'?'selected':''} onClick={()=>setTab('order')}>Ordre des comptes</button></div>
+  <div className="page-heading"><div><span className="eyebrow">CONFIGURATION</span><h1>Paramètres</h1><p className="muted">Gestion des catégories, de l’ordre des comptes et des paramètres d’épargne.</p></div><button className="secondary-action" onClick={()=>void load()}><RefreshCw size={14}/> Actualiser</button></div>
+  <div className="tab-strip"><button className={tab==='categories'?'selected':''} onClick={()=>setTab('categories')}>Catégories</button><button className={tab==='rules'?'selected':''} onClick={()=>setTab('rules')}>Règles de catégorisation</button><button className={tab==='order'?'selected':''} onClick={()=>setTab('order')}>Ordre des comptes</button><button className={tab==='savings'?'selected':''} onClick={()=>setTab('savings')}>Taux d’épargne</button></div>
   {err&&<div className="error-box">{err}</div>}
   {tab==='categories'?<section className="surface">
    <div className="surface-heading"><div><h2>Catégories et sous-catégories</h2><p className="muted">Développe une catégorie pour gérer ses sous-catégories. Les changements sont répercutés automatiquement dans les sélecteurs.</p></div><label className="muted"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/> Afficher les catégories archivées</label></div>
@@ -155,6 +174,14 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
   </section>:<section className="surface">
    <div className="surface-heading"><div><h2>Ordre des comptes</h2><p>Maintiens un compte appuyé puis fais-le glisser à sa nouvelle place. Cet ordre sera repris dans les différents onglets.</p></div><span className="muted">{savingOrder?'Enregistrement…':'Glisser-déposer'}</span></div>
    <div className="account-order-list">{accountOrder.map((a,i)=><div key={a.id} className={'account-order-row '+(draggedId===a.id?'dragging':'')} onPointerDown={()=>setDraggedId(a.id)} onPointerEnter={()=>moveAccount(a.id)} onPointerUp={()=>void saveAccountOrder()} onPointerCancel={()=>void saveAccountOrder()} style={{touchAction:'none'}}><GripVertical size={18}/><b>{a.nom}</b><span className="muted">{i+1}</span></div>)}</div>
+  </section>:tab==='savings'?<section className="surface">
+   <div className="surface-heading"><div><h2>Paramètres du taux d’épargne</h2><p>Les revenus retenus sont les salaires sélectionnés et le loyer mensuel de Saint-Denis. Le calcul du salaire utilise les opérations réellement enregistrées pour le mois choisi.</p></div></div>
+   <div className="savings-settings-grid"><div><h3>Catégories de salaires</h3><p className="muted">Sélectionne les catégories qui correspondent aux salaires nets du foyer.</p>{cats.filter(c=>c.nom.toLocaleLowerCase('fr')==='salaire'&&c.actif&&!c.archived_at).map(c=><label className="savings-category-option" key={c.id}><input type="checkbox" checked={salaryCategoryIds.includes(c.id)} onChange={e=>setSalaryCategoryIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>Salaire <small>{parents.find(p=>p.id===c.categorie_parent_id)?.nom??'Catégorie principale'}</small></span></label>)}{!cats.some(c=>c.nom.toLocaleLowerCase('fr')==='salaire'&&c.actif&&!c.archived_at)&&<p className="muted">Aucune catégorie « Salaire » active trouvée.</p>}</div>
+    <label className="rent-setting">Loyer mensuel Saint-Denis (€)<input type="number" min="0" step="0.01" value={rentSaintDenis} onChange={e=>setRentSaintDenis(e.target.value)}/><small>Valeur initiale reprise : 1 407 € par mois. Modifie-la si le loyer évolue.</small></label></div>
+   <div className="modal-actions"><button className="primary-action" onClick={()=>void saveSavingsConfig()} disabled={savingConfig}>{savingConfig?'Enregistrement…':'Enregistrer les paramètres'}</button></div>
+  </section>:<section className="surface">
+   <div className="surface-heading"><div><h2>Ordre des comptes par catégorie</h2><p>Glisse les comptes uniquement à l’intérieur de leur catégorie. Le classement entre catégories reste fixe.</p></div><span className="muted">{savingOrder?'Enregistrement…':'Glisser-déposer'}</span></div>
+   {accountGroups.map(group=><div className="account-order-group" key={group.key}><h3>{group.label}</h3><div className="account-order-list">{group.items.map((a,i)=><div key={a.id} className={'account-order-row '+(draggedId===a.id?'dragging':'')} onPointerDown={()=>setDraggedId(a.id)} onPointerEnter={()=>moveAccount(a.id)} onPointerUp={()=>void saveAccountOrder(group.key)} onPointerCancel={()=>void saveAccountOrder(group.key)} style={{touchAction:'none'}}><GripVertical size={18}/><b>{a.nom}</b><span className="muted">{i+1}</span></div>)}</div></div>)}
   </section>}
  </div>
 }
