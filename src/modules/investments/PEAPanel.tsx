@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState} from 'react'
+import type {ReactNode} from 'react'
 import {Plus,RefreshCw,Archive,TrendingUp,GripVertical,ChevronUp,ChevronDown,ChevronLeft,ChevronRight,FileUp} from 'lucide-react'
 import PEACsvImport from './PEACsvImport'
 import {supabase} from '../../../supabase'
@@ -9,7 +10,7 @@ type Valuation={id:string;actif_id:string;date_valorisation:string;valeur_totale
 const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
 
-export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:string;userId:string;account:Account;onTabChange:(tab:string)=>void}){
+export default function PEAPanel({foyerId,userId,account,onTabChange,navigation}:{foyerId:string;userId:string;account:Account;onTabChange:(tab:string)=>void;navigation:ReactNode}){
  const [assets,setAssets]=useState<Asset[]>([]),[values,setValues]=useState<Valuation[]>([])
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[showUpdate,setShowUpdate]=useState(false),[showAdd,setShowAdd]=useState(false),[showImport,setShowImport]=useState(false)
  const [date,setDate]=useState(today()),[total,setTotal]=useState(''),[draft,setDraft]=useState<Record<string,string>>({})
@@ -101,7 +102,7 @@ export default function PEAPanel({foyerId,userId,account,onTabChange}:{foyerId:s
  }
  return <div className="module-page">
   <div className="page-heading"><div><span className="eyebrow">ÉPARGNE & INVESTISSEMENTS</span><h1>{account.nom}</h1><p className="muted">Suivi des lignes détenues et de la valorisation du PEA.</p></div><div className="row"><button className="secondary-action" onClick={()=>void load()}><RefreshCw size={15}/> Actualiser</button><button className="secondary-action" onClick={()=>setShowImport(x=>!x)}><FileUp size={15}/> Importer CSV</button><button className="primary-action" onClick={openUpdate} disabled={!assets.length}>Mettre à jour</button></div></div>
-  <div className="tab-strip">{['analyse','placements','dca','crypto','av-pierre','av-marion','pea-pierre','pea-marion','import-av'].map(t=><button key={t} className={t===(account.nom.toLowerCase().includes('marion')?'pea-marion':'pea-pierre')?'selected':''} onClick={()=>onTabChange(t)}>{t==='dca'?'DCA':t==='crypto'?'Crypto':t==='analyse'?'Analyse':t==='import-av'?'Import AV':t==='av-pierre'?'AV Pierre':t==='av-marion'?'AV Marion':t==='pea-pierre'?'PEA Pierre':t==='pea-marion'?'PEA Marion':'Placements'}</button>)}</div>
+  {navigation}
   {showImport&&<PEACsvImport foyerId={foyerId} userId={userId} account={account} onImported={()=>{setShowImport(false);void load()}}/>}
    <div className="operations-month-navigation"><button type="button" className="icon-btn" aria-label="Mois précédent" disabled={availableMonths.indexOf(displayMonth)<=0} onClick={()=>changeMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button type="button" className="icon-btn" aria-label="Mois suivant" disabled={availableMonths.indexOf(displayMonth)>=availableMonths.length-1} onClick={()=>changeMonth(1)}><ChevronRight size={18}/></button></div>
   {error&&<div className="error-box">{error}</div>}
