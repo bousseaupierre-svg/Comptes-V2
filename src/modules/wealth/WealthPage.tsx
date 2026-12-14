@@ -138,9 +138,15 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       const financial = activeAccounts.reduce((sum, account) => {
         const snapshot = latestBefore(accountHistory, 'compte_id', 'date_solde', account.id, end)
         const balance = snapshot ? Number(snapshot.solde) || 0 : 0
-        const positions = assets.filter(x => x.compte_id === account.id).reduce((s, asset) => {
-          const v = latestBefore(assetHistory, 'actif_id', 'date_valorisation', asset.id, end)
-          return s + (Number(v?.valeur_totale) || 0)
+        const positionRows = assets.filter(x => x.compte_id === account.id).map(asset => ({
+          valuation: latestBefore(assetHistory, 'actif_id', 'date_valorisation', asset.id, end)
+        })).filter(x => x.valuation)
+        const latestAccountDate = positionRows.reduce((latest, x) => x.valuation.date_valorisation > latest ? x.valuation.date_valorisation : latest, '')
+        // AV/PEA : un relevé représente un instantané complet. Ne pas additionner
+        // des supports provenant de relevés antérieurs à celui du mois considéré.
+        const positions = positionRows.reduce((sum, x) => {
+          if (['assurance_vie', 'pea'].includes(account.typeCode ?? '') && x.valuation.date_valorisation !== latestAccountDate) return sum
+          return sum + (Number(x.valuation.valeur_totale) || 0)
         }, 0)
         const currentMonth = today().slice(0, 7)
         const initialInvestment = month === currentMonth && account.typeCode === 'investissement_prive' ? Number(account.configuration?.montant_initial) || 0 : 0
