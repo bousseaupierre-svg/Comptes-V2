@@ -11,7 +11,7 @@ type Due = { pret_id: string; date_echeance: string; capital_restant_du: number 
 type AccountSnapshot = { compte_id: string; date_solde: string; solde: number }
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
 type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: number }
-type HistoryRow = { month: string; gross: number; net: number }
+type HistoryRow = { month: string; gross: number; net: number; financial:number; realEstate:number; debt:number; fiscalClaim:number }
 type FiscalOperation = { id:string; date_operation:string; reduction_estimee:number; deja_traite:boolean; taux_deja_traite:number }
 type FiscalTreatment = { operation_fiscale_id:string; date_traitement:string; taux_traite:number }
 
@@ -37,7 +37,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [view, setView] = useState<'gross' | 'net'>('net')
-  const [selectedOwner,setSelectedOwner]=useState<string|null>(null)
+  const [selectedOwner,setSelectedOwner]=useState<string|null>(null)\n  const [selectedMonth,setSelectedMonth]=useState(new Date().toISOString().slice(0,7))
 
   const load = useCallback(async () => {
     if (!supabase) return
@@ -174,7 +174,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       }, 0)
       const fiscalClaim = fiscalOperations.filter(op=>op.date_operation<=end).reduce((sum,op)=>{const done=(op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id&&t.date_traitement<=end).reduce((s,t)=>s+Number(t.taux_traite),0);return sum+Number(op.reduction_estimee)*Math.max(0,1-done/100)},0)
       const gross = financial + realEstate + fiscalClaim
-      return { month, gross, net: gross - debt }
+      return { month, gross, net: gross - debt, financial, realEstate, debt, fiscalClaim }
     })
   }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalTreatments, communalOwner])
 
@@ -246,15 +246,22 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     return [...groups.entries()].sort((a,b) => a[0].localeCompare(b[0], 'fr'))
   }, [accounts, selectedOwner, properties, loans])
 
-  const shown = view === 'gross' ? model.gross : model.net
+  const selectedHistory=history.find(x=>x.month===selectedMonth)??history[history.length-1]
+  useEffect(()=>{if(history.length&&!history.some(x=>x.month===selectedMonth))setSelectedMonth(history[history.length-1].month)},[history,selectedMonth])
+  const selectedFinancial=selectedHistory?selectedHistory.financial+selectedHistory.fiscalClaim:model.accountTotal
+  const selectedRealEstate=selectedHistory?.realEstate??model.realEstateTotal
+  const selectedDebt=selectedHistory?.debt??model.debtTotal
+  const monthTitle=selectedMonth?new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(selectedMonth+'-01T12:00:00')):''
+  const monthIndex=history.findIndex(x=>x.month===selectedMonth)
+  const shown = selectedHistory ? (view === 'gross' ? selectedHistory.gross : selectedHistory.net) : (view === 'gross' ? model.gross : model.net)
   return <div className="module-page">
     <div className="page-heading"><div><span className="eyebrow">VISION CONSOLIDÉE DU FOYER</span><h1>Patrimoine</h1><p className="muted">Comptes, placements, crypto et immobilier, avec détail brut ou net.</p></div><button className="icon-btn" onClick={() => void load()} aria-label="Actualiser"><RefreshCw size={16}/></button></div>
     {error && <div className="error-box">{error}</div>}
-    <section className="surface"><div className="surface-heading"><div><h2>Valeur du patrimoine</h2><p>Choisis la présentation souhaitée.</p></div><div className="tab-strip"><button className={view === 'gross' ? 'selected' : ''} onClick={() => setView('gross')}>Brut</button><button className={view === 'net' ? 'selected' : ''} onClick={() => setView('net')}>Net</button></div></div><strong className="metric-value">{eur(shown)}</strong><small className="muted">{view === 'gross' ? 'Actifs avant déduction des emprunts' : 'Actifs moins les capitaux restant dus'}</small></section>
+    <section className="surface"><div className="surface-heading"><div><h2>Valeur du patrimoine</h2><p>Choisis la présentation souhaitée.</p></div><div className="tab-strip"><button className={view === 'gross' ? 'selected' : ''} onClick={() => setView('gross')}>Brut</button><button className={view === 'net' ? 'selected' : ''} onClick={() => setView('net')}>Net</button></div></div><strong className="metric-value">{eur(shown)}</strong><small className="muted">{view === 'gross' ? 'Actifs avant déduction des emprunts' : 'Actifs moins les capitaux restant dus'}</small><div className="month-navigator wealth-month-navigator"><button className="icon-btn" onClick={()=>{const x=history[monthIndex-1];if(x)setSelectedMonth(x.month)}} disabled={monthIndex<=0} aria-label="Mois précédent">‹</button><strong>{monthTitle}</strong><button className="icon-btn" onClick={()=>{const x=history[monthIndex+1];if(x)setSelectedMonth(x.month)}} disabled={monthIndex<0||monthIndex>=history.length-1} aria-label="Mois suivant">›</button></div></section>
     <section className="metrics-grid">
-      <article className="metric-card"><div className="metric-icon violet"><Wallet size={18}/></div><span className="metric-label">Actifs financiers</span><strong className="metric-value">{eur(model.accountTotal)}</strong><small>Comptes, épargne, placements et crypto</small></article>
-      <article className="metric-card"><div className="metric-icon blue"><Building2 size={18}/></div><span className="metric-label">Immobilier</span><strong className="metric-value">{eur(model.realEstateTotal)}</strong><small>{model.propertyCount} bien(s), valorisations disponibles</small></article>
-      <article className="metric-card"><div className="metric-icon orange"><Landmark size={18}/></div><span className="metric-label">Capital restant dû</span><strong className="metric-value">− {eur(model.debtTotal)}</strong><small>{model.loanCount} prêt(s), dernière échéance passée</small></article>
+      <article className="metric-card"><div className="metric-icon violet"><Wallet size={18}/></div><span className="metric-label">Actifs financiers</span><strong className="metric-value">{eur(selectedFinancial)}</strong><small>Comptes, épargne, placements et crypto</small></article>
+      <article className="metric-card"><div className="metric-icon blue"><Building2 size={18}/></div><span className="metric-label">Immobilier</span><strong className="metric-value">{eur(selectedRealEstate)}</strong><small>{model.propertyCount} bien(s), valorisations disponibles</small></article>
+      <article className="metric-card"><div className="metric-icon orange"><Landmark size={18}/></div><span className="metric-label">Capital restant dû</span><strong className="metric-value">− {eur(selectedDebt)}</strong><small>{model.loanCount} prêt(s), dernière échéance passée</small></article>
     </section>
     <section className="surface"><div className="surface-heading"><div><h2>Évolution du patrimoine {view === 'gross' ? 'brut' : 'net'}</h2><p>Historique mensuel des soldes, actifs valorisés et capitaux restant dus.</p></div></div>{history.length > 1 ? <div className="wealth-chart wealth-axis-chart"><div className="wealth-y-axis">{[0,1,2,3,4].map(t=>{const vals=history.map(x=>view==='gross'?x.gross:x.net),min=Math.min(0,...vals),max=Math.max(...vals),value=max-(max-min)*t/4;return <span key={t}>{eur(value)}</span>})}</div><div className="wealth-plot"><svg viewBox="0 0 640 210" role="img" aria-label={'Courbe historique du patrimoine ' + view} preserveAspectRatio="none">{[0,1,2,3,4].map(t=><line key={t} x1="0" x2="640" y1={12+t*43} y2={12+t*43} stroke="currentColor" opacity=".18" strokeDasharray="3 4"/>)}<polyline fill="none" stroke="#315f91" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" points={history.map((p,i)=>{const vals=history.map(x=>view==='gross'?x.gross:x.net),min=Math.min(0,...vals),max=Math.max(...vals),x=i*640/(history.length-1),y=12+((max-(view==='gross'?p.gross:p.net))/(max-min||1))*172;return x+','+y}).join(' ')}/></svg><div className="wealth-x-axis">{history.filter((_,i)=>i===0||i===history.length-1||i%Math.max(1,Math.ceil(history.length/6))===0).map(p=><span key={p.month}>{new Intl.DateTimeFormat('fr-FR',{month:'short',year:'2-digit'}).format(new Date(p.month+'-01T12:00:00'))}</span>)}</div></div></div> : <div className="empty-state">Historique insuffisant pour tracer une évolution mensuelle.</div>}</section>
     <section className="surface"><div className="surface-heading"><div><h2>Répartition par propriétaire</h2><p>Quotes-parts des comptes et des biens liés à un compte</p></div></div>
