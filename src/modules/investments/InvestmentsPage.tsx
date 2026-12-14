@@ -93,7 +93,7 @@ function TradeRepublicPanel({foyerId,userId,account,assets,vals,onImported}:{foy
    const {error:cashInsertError}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:cashId,date_valorisation:date,quantite:cash,prix_unitaire:1,valeur_totale:cash,origine:'import',version:(cashOld?.version??0)+1,est_courante:true,valorisation_precedente_id:cashOld?.id??null,commentaire:'Espèces Trade Republic',created_by:userId,taux_change_eur:1})
    if(cashInsertError)throw cashInsertError
    await onImported()
-   setMessage('Relevé du '+date.split('-').reverse().join('/')+' importé : 20 titres ('+titres.toFixed(2)+' €) + '+cash.toFixed(2)+' € d’espèces = '+(titres+cash).toFixed(2)+' €.')
+   setMessage('Relevé du '+date.split('-').reverse().join('/')+' importé : '+parsed.length+' titres ('+titres.toFixed(2)+' €) + '+cash.toFixed(2)+' € d’espèces = '+(titres+cash).toFixed(2)+' €.')
   }catch(e){setError(e instanceof Error?e.message:'Import Trade Republic impossible')}
   finally{setBusy(false)}
  }
