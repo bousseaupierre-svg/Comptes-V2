@@ -12,7 +12,7 @@ type A={id:string;nom:string;type_actif:string;compte_id:string;code_isin?:strin
 type V={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;prix_unitaire?:number|null;quantite:number|null;version?:number;created_at?:string}
 
 pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker
-function parseFrenchNumber(value:string){return Number(value.replace(/\\./g,'').replace(',','.'))}
+function parseFrenchNumber(value:string){return Number(value.replace(/\./g,'').replace(',','.'))}
 function TradeRepublicPanel({foyerId,userId,account,onImported}:{foyerId:string;userId:string;account:{id:string;nom:string};onImported:()=>Promise<void>}) {
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('')
  async function importPdf(file:File){
@@ -25,29 +25,29 @@ function TradeRepublicPanel({foyerId,userId,account,onImported}:{foyerId:string;
     const page=await pdf.getPage(pageNo),content=await page.getTextContent()
     for(const item of content.items){if('str' in item&&item.str.trim())lines.push(item.str.trim())}
    }
-   const normalized=lines.join(' ').replace(/\\s+/g,' ')
-   const dateMatch=normalized.match(/(?:au|DATE)\\s+(\\d{2})[./](\\d{2})[./](\\d{4})/i)
+   const normalized=lines.join(' ').replace(/\s+/g,' ')
+   const dateMatch=normalized.match(/(?:au|DATE)\s+(\d{2})[./](\d{2})[./](\d{4})/i)
    if(!dateMatch)throw new Error('Date du relevé introuvable dans le PDF.')
    const date=dateMatch[3]+'-'+dateMatch[2]+'-'+dateMatch[1]
    const parsed:any[]=[]
    for(let i=0;i<lines.length;i++){
-    const q=lines[i].match(/^([\\d.,]+)\\s+Pièces$/i)
+    const q=lines[i].match(/^([\d.,]+)\s+Pièces$/i)
     if(!q)continue
     const name=lines[i+1]||''
     let isin='',isinIndex=-1
-    for(let j=i+1;j<Math.min(lines.length,i+12);j++){const m=lines[j].match(/ISIN:\\s*([A-Z0-9]+)/i);if(m){isin=m[1];isinIndex=j;break}}
+    for(let j=i+1;j<Math.min(lines.length,i+12);j++){const m=lines[j].match(/ISIN:\s*([A-Z0-9]+)/i);if(m){isin=m[1];isinIndex=j;break}}
     if(!isin)continue
     const numeric:string[]=[]
     for(let j=isinIndex+1;j<Math.min(lines.length,isinIndex+8);j++){
-     if(/^\\d{2}[./]\\d{2}[./]\\d{4}$/.test(lines[j]))continue
-     if(/^[\\d.,]+$/.test(lines[j]))numeric.push(lines[j])
-     if(lines[j+1]&&/^[\\d.,]+\\s+Pièces$/i.test(lines[j+1]))break
+     if(/^\d{2}[./]\d{2}[./]\d{4}$/.test(lines[j]))continue
+     if(/^[\d.,]+$/.test(lines[j]))numeric.push(lines[j])
+     if(lines[j+1]&&/^[\d.,]+\s+Pièces$/i.test(lines[j+1]))break
     }
     if(numeric.length<2)continue
     parsed.push({nom:name,quantite:parseFrenchNumber(q[1]),prix:parseFrenchNumber(numeric[0]),valeur:parseFrenchNumber(numeric[numeric.length-1]),isin})
    }
-   const cashMatch=normalized.match(/Compte courant\\s+([\\d.,]+)\\s*EUR/i)
-   const statementTotalMatch=normalized.match(/TOTAL\\s+([\\d.,]+)\\s*EUR/i)
+   const cashMatch=normalized.match(/Compte courant\s+([\d.,]+)\s*EUR/i)
+   const statementTotalMatch=normalized.match(/TOTAL\s+([\d.,]+)\s*EUR/i)
    if(parsed.length!==20)throw new Error('Le relevé doit contenir 20 positions ; '+parsed.length+' détectée(s). Aucun changement enregistré.')
    const titres=parsed.reduce((sum,x)=>sum+x.valeur,0)
    if(Math.abs(titres-1927.62)>0.03)throw new Error('Le total titres détecté ('+titres.toFixed(2)+' €) ne correspond pas au relevé. Import annulé.')
