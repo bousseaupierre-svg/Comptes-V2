@@ -273,9 +273,10 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .fiscal-bulk-toolbar>span{color:#718096}.fiscal-bulk-toolbar label{display:flex;align-items:center;gap:6px;min-width:0}.fiscal-bulk-toolbar input[type=number]{width:90px;min-width:90px}.fiscal-operation-select{display:flex;align-items:center;gap:7px;margin-bottom:8px;font-size:10px;color:#718096}.fiscal-select-all{font-weight:700}
 .wealth-month-navigator{justify-content:center;margin-top:12px}
 
-/* Navigation unique des placements, toujours dans le même ordre et sur une seule rangée */
-.investment-tabs{display:flex;flex-wrap:nowrap!important;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;width:100%;padding:4px 2px 8px}
-.investment-tabs button{flex:0 0 auto!important;white-space:nowrap}
+/* Navigation des placements : grille pour rendre tous les onglets visibles sans défilement horizontal */
+.investment-tabs{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;width:100%;overflow:visible;padding:4px 0 8px}
+.investment-tabs button{width:100%;min-width:0;min-height:40px;padding:8px 6px;white-space:normal;line-height:1.2;text-align:center;overflow-wrap:anywhere;flex:none!important}
+@media(max-width:700px){.investment-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.investment-tabs button{min-height:42px;padding:9px 5px;font-size:11px}}
 /* Sélecteur de mois du patrimoine : sticky dans toute la page, sous l'en-tête */
 .wealth-month-navigator{position:sticky;top:calc(69px + env(safe-area-inset-top));z-index:40;width:100%;align-self:start;background:rgba(255,255,255,.98);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid #e9edf3;padding:8px 0;margin:0}
 @media(max-width:700px){.wealth-month-navigator{top:calc(60px + env(safe-area-inset-top));padding:7px 0}}
