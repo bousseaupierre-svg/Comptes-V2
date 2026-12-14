@@ -272,3 +272,31 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .fiscal-bulk-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;margin:12px 0;border:1px solid #e6ebf2;border-radius:10px;background:#f8fafc;font-size:11px}
 .fiscal-bulk-toolbar>span{color:#718096}.fiscal-bulk-toolbar label{display:flex;align-items:center;gap:6px;min-width:0}.fiscal-bulk-toolbar input[type=number]{width:90px;min-width:90px}.fiscal-operation-select{display:flex;align-items:center;gap:7px;margin-bottom:8px;font-size:10px;color:#718096}.fiscal-select-all{font-weight:700}
 .wealth-month-navigator{justify-content:center;margin-top:12px}
+
+/* Navigation unique des placements, toujours dans le même ordre et sur une seule rangée */
+.investment-tabs{display:flex;flex-wrap:nowrap!important;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;width:100%;padding:4px 2px 8px}
+.investment-tabs button{flex:0 0 auto!important;white-space:nowrap}
+/* Sélecteur de mois du patrimoine : sticky dans toute la page, sous l'en-tête */
+.wealth-month-navigator{position:sticky;top:calc(69px + env(safe-area-inset-top));z-index:40;width:100%;align-self:start;background:rgba(255,255,255,.98);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid #e9edf3;padding:8px 0;margin:0}
+@media(max-width:700px){.wealth-month-navigator{top:calc(60px + env(safe-area-inset-top));padding:7px 0}}
+/* Échéancier : toutes les colonnes visibles, sans défilement horizontal */
+.amortization-modal{width:min(98vw,1300px)!important;max-width:98vw!important}
+.amortization-modal .table-scroll{overflow-x:hidden}
+.amortization-table{width:100%;table-layout:fixed;white-space:normal}
+.amortization-table th,.amortization-table td{padding:8px 5px;font-size:clamp(8px,.72vw,10px);overflow-wrap:anywhere}
+@media(max-width:700px){
+ .amortization-modal{width:calc(100vw - 12px)!important;max-width:calc(100vw - 12px)!important;max-height:calc(100dvh - 12px)!important;padding:12px!important;gap:7px}
+ .amortization-modal .table-scroll{overflow:visible!important}
+ .amortization-table,.amortization-table tbody{display:block;width:100%}
+ .amortization-table thead{display:none}
+ .amortization-table tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 7px;padding:8px 2px;border-bottom:1px solid #e6ebf2}
+ .amortization-table tbody td{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-width:0;padding:4px 3px;border:0;text-align:left!important;font-size:10px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ .amortization-table tbody td:before{content:attr(data-label);font-size:8px;font-weight:700;color:#8794a7;margin-bottom:3px}
+ .amortization-table tbody td:first-child{display:none}
+ .amortization-table tbody td:nth-child(2){grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;padding:5px 3px}
+ .amortization-table tbody td:nth-child(2):before{margin:0}
+ .amortization-table tbody td:nth-child(3){background:#f4f7fb;border-radius:6px}
+ .amortization-modal .surface-heading{align-items:center}
+ .amortization-modal .surface-heading h2{font-size:15px}
+}
+.wealth-history-warning{align-items:flex-start;line-height:1.5}
