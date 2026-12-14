@@ -37,7 +37,8 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [view, setView] = useState<'gross' | 'net'>('net')
-  const [selectedOwner,setSelectedOwner]=useState<string|null>(null)\n  const [selectedMonth,setSelectedMonth]=useState(new Date().toISOString().slice(0,7))
+  const [selectedOwner,setSelectedOwner]=useState<string|null>(null)
+  const [selectedMonth,setSelectedMonth]=useState(new Date().toISOString().slice(0,7))
 
   const load = useCallback(async () => {
     if (!supabase) return
