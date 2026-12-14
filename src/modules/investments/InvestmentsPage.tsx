@@ -15,6 +15,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker
 function parseFrenchNumber(value:string){return Number(value.replace(/\./g,'').replace(',','.'))}
 function TradeRepublicPanel({foyerId,userId,account,assets,vals,onImported}:{foyerId:string;userId:string;account:{id:string;nom:string};assets:A[];vals:V[];onImported:()=>Promise<void>}) {
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('')
+ const portfolio=assets.filter(a=>a.compte_id===account.id).map(a=>({asset:a,valuation:vals.find(v=>v.actif_id===a.id)})).filter(x=>x.valuation)
+ const securities=portfolio.filter(x=>x.asset.nom!=='Espèces')
+ const cash=portfolio.filter(x=>x.asset.nom==='Espèces')
+ const securitiesTotal=securities.reduce((sum,x)=>sum+Number(x.valuation?.valeur_totale||0),0)
+ const cashTotal=cash.reduce((sum,x)=>sum+Number(x.valuation?.valeur_totale||0),0)
+ const fmt=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
  async function importPdf(file:File){
   if(!supabase)return
   setBusy(true);setError('');setMessage('')
