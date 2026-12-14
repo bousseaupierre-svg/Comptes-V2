@@ -176,7 +176,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       const gross = financial + realEstate + fiscalClaim
       return { month, gross, net: gross - debt, financial, realEstate, debt, fiscalClaim }
     })
-  }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalTreatments, communalOwner])
+  }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalTreatments])
 
   const communalOwner=useMemo(()=>accounts.flatMap(a=>a.owners??[]).find(o=>/joint|commun/i.test(o.nom)),[accounts])
   const model = useMemo(() => {
@@ -229,7 +229,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     }
     const gross = accountTotal + realEstateTotal
     return { accountTotal, realEstateTotal, debtTotal, gross, net: gross - debtTotal, owners: [...owners.values()].sort((a, b) => (b.assets - b.debt) - (a.assets - a.debt)), propertyValues, debtRows, propertyCount: properties.length, loanCount: loans.length }
-  }, [accounts, properties, values, loans, dues, accountValue, currentAssetByAccount, fiscalOperations, fiscalTreatments])
+  }, [accounts, properties, values, loans, dues, accountValue, currentAssetByAccount, fiscalOperations, fiscalTreatments, communalOwner])
 
   const ownerAccountGroups = useMemo(() => {
     if (!selectedOwner) return []
