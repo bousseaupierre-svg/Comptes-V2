@@ -251,3 +251,19 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .file-import-button{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer;overflow:hidden}.file-import-button input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.file-import-button input:disabled{cursor:wait}
 /* Le menu latéral doit recouvrir les sélecteurs mensuels fixes */
 .sidebar{z-index:1200!important}.scrim{z-index:1100!important}.topbar{z-index:1000!important}.operations-month-navigation,.month-navigator{z-index:40!important}
+
+/* Analyse : tableau des soldes lisible sans défilement horizontal sur mobile */
+@media(max-width:600px){
+ .table-scroll:has(.analysis-account-table){overflow:visible}
+ .analysis-account-table,.analysis-account-table tbody{display:block;width:100%}
+ .analysis-account-table thead{display:none}
+ .analysis-account-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:10px 0;border-bottom:1px solid #e8edf3}
+ .analysis-account-table th:first-child{grid-column:1/-1;text-align:left;padding:8px 6px;font-size:13px}
+ .analysis-account-table td{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 6px;text-align:right;white-space:normal;font-size:11px}
+ .analysis-account-table td:before{content:attr(data-label);color:#8290a4;font-size:10px;text-align:left}
+}
+.fiscal-year-bar{position:sticky;top:calc(69px + env(safe-area-inset-top));z-index:45;background:rgba(255,255,255,.98)}
+@media(max-width:700px){.fiscal-year-bar{top:calc(60px + env(safe-area-inset-top))}}
+.modal-backdrop{z-index:2500!important}
+.current-installment{background:#e8f1ff!important;box-shadow:inset 4px 0 0 #3478c8;font-weight:800}
+.current-installment td{color:#174a86!important;font-weight:800}
