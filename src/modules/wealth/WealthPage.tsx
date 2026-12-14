@@ -133,7 +133,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const now = new Date(); now.setDate(1)
     const months: string[] = []; const cursor = new Date(first)
     while (cursor <= now && months.length < 120) { months.push(cursor.toISOString().slice(0, 7)); cursor.setMonth(cursor.getMonth() + 1) }
-    const latestBefore = (items: any[], key: string, dateKey: string, id: string, end: string) => items.filter(x => x[key] === id && x[dateKey] <= end).sort((a, b) => b[dateKey].localeCompare(a[dateKey]))[0]
+    const latestBefore = (items: any[], key: string, dateKey: string, id: string, end: string) => items.filter(x => x[key] === id && x[dateKey] <= end).sort((a, b) => b[dateKey].localeCompare(a[dateKey]) || (Number(b.version)||0)-(Number(a.version)||0))[0]
     return months.map(month => {
       const end = month + '-31'
       const financial = activeAccounts.reduce((sum, account) => {
@@ -258,7 +258,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const firstRecordedTotal=firstRecordedAccounts.reduce((sum,x)=>sum+x.montant,0)
   const shown = selectedHistory ? (view === 'gross' ? selectedHistory.gross : selectedHistory.net) : (view === 'gross' ? model.gross : model.net)
    const bookletAccounts=useMemo(()=>accounts.filter(a=>a.typeCode==='livret_epargne'&&!a.archived_at&&!a.compte_parent_id),[accounts])
-   const bookletSeries=useMemo(()=>bookletAccounts.map(account=>{const values=history.map(point=>{const end=point.month+'-31',snapshot=accountHistory.filter(x=>x.compte_id===account.id&&x.date_solde<=end).sort((a,b)=>b.date_solde.localeCompare(a.date_solde))[0];return snapshot?Number(snapshot.solde)||0:null});const available=values.filter((x):x is number=>x!==null);return {account,values,current:available.length?available[available.length-1]:null}}),[bookletAccounts,history,accountHistory])
+   const bookletSeries=useMemo(()=>bookletAccounts.map(account=>{const values=history.map(point=>{const end=point.month+'-31',snapshot=accountHistory.filter(x=>x.compte_id===account.id&&x.date_solde<=end).sort((a,b)=>b.date_solde.localeCompare(a.date_solde)||(Number(b.version)||0)-(Number(a.version)||0))[0];return snapshot?Number(snapshot.solde)||0:null});const available=values.filter((x):x is number=>x!==null);return {account,values,current:available.length?available[available.length-1]:null}}),[bookletAccounts,history,accountHistory])
    const bookletMax=Math.max(1,...bookletSeries.flatMap(x=>x.values.filter((v):v is number=>v!==null)))
    const bookletColors=['#315f91','#2f855a','#b7791f','#805ad5','#c05621','#319795','#b83280','#4a5568','#718096','#d69e2e']
   return <div className="module-page">
