@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type {ReactNode} from 'react'
 import { RefreshCw, Archive, TrendingUp, GripVertical, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, FileUp } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
@@ -7,7 +8,7 @@ type Asset = { id: string; nom: string; code_isin: string | null; ordre: number 
 type Valuation = { id: string; actif_id: string; date_valorisation: string; valeur_totale: number; quantite: number | null; commentaire: string | null }
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n)
 
-export default function AssuranceViePanel({ foyerId, account, accounts, onTabChange }: { foyerId: string; userId: string; account: Account; accounts: Account[]; onTabChange: (tab: string) => void }) {
+export default function AssuranceViePanel({ foyerId, account, accounts, onTabChange, navigation }: { foyerId: string; userId: string; account: Account; accounts: Account[]; onTabChange: (tab: string) => void; navigation:ReactNode }) {
   const [assets, setAssets] = useState<Asset[]>([])
   const [values, setValues] = useState<Valuation[]>([])
   const [transactions, setTransactions] = useState<{ montant: number; date_operation: string }[]>([])
@@ -94,7 +95,7 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
 
   return <div className="module-page">
     <div className="page-heading"><div><span className="eyebrow">ÉPARGNE & INVESTISSEMENTS</span><h1>Assurance-vie {account.nom.replace(/^Assurance vie\\s*/i, '')}</h1><p className="muted">Historique des valorisations importées depuis les relevés CSV.</p></div><div className="row"><button className="secondary-action" onClick={() => void load()}><RefreshCw size={15}/> Actualiser</button><button className="primary-action" onClick={() => onTabChange('import-av')}><FileUp size={15}/> Importer un CSV</button></div></div>
-    <div className="tab-strip">{['analyse','placements','dca','crypto','av-pierre','av-marion','pea-pierre','pea-marion','import-av'].map(t => <button key={t} className={t === (account.nom.toLowerCase().includes('marion') ? 'av-marion' : 'av-pierre') ? 'selected' : ''} onClick={() => onTabChange(t)}>{t === 'dca' ? 'DCA' : t === 'crypto' ? 'Crypto' : t === 'analyse' ? 'Analyse' : t === 'av-pierre' ? 'AV Pierre' : t === 'av-marion' ? 'AV Marion' : t === 'pea-pierre' ? 'PEA Pierre' : t === 'pea-marion' ? 'PEA Marion' : t === 'import-av' ? 'Import AV' : 'Placements'}</button>)}</div>
+    {navigation}
     <div className="operations-month-navigation"><button type="button" className="icon-btn" aria-label="Mois précédent" onClick={() => changeMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button type="button" className="icon-btn" aria-label="Mois suivant" onClick={() => changeMonth(1)}><ChevronRight size={18}/></button></div>
     {error && <div className="error-box">{error}</div>}
     <section className="metrics-grid">
