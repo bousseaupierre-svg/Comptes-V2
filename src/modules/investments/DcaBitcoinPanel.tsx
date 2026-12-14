@@ -9,7 +9,7 @@ type Account = { id: string; nom: string; typeCode?: string }
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 }).format(n)
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default function DcaBitcoinPanel({ foyerId, userId, accounts, onTabChange, navigation }: { foyerId: string; userId: string; accounts: Account[]; onTabChange: (tab:string)=>void; navigation:ReactNode }) {
+export default function DcaBitcoinPanel({ foyerId, userId, accounts, navigation }: { foyerId: string; userId: string; accounts: Account[]; navigation:ReactNode }) {
   const [asset, setAsset] = useState<Asset | null>(null)
   const [categoryId, setCategoryId] = useState<string | null>(null)
   const [rows, setRows] = useState<Movement[]>([])
