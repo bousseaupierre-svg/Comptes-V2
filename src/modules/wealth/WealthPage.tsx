@@ -176,8 +176,9 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       const gross = financial + realEstate + fiscalClaim
       return { month, gross, net: gross - debt }
     })
-  }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalTreatments])
+  }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalTreatments, communalOwner])
 
+  const communalOwner=useMemo(()=>accounts.flatMap(a=>a.owners??[]).find(o=>/joint|commun/i.test(o.nom)),[accounts])
   const model = useMemo(() => {
     const latestValues = new Map<string, Value>()
     for (const v of values) if (!latestValues.has(v.bien_id)) latestValues.set(v.bien_id, v)
@@ -214,7 +215,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     }
     for (const a of activeAccounts) add(a.owners, accountValue(a), 'assets')
     const fiscalClaimTotal=fiscalOperations.reduce((sum,op)=>sum+Number(op.reduction_estimee)*Math.max(0,1-((op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100),0)
-    if(fiscalClaimTotal){const item=owners.get('unassigned')??{id:'unassigned',name:'Non attribué',assets:0,debt:0};item.assets+=fiscalClaimTotal;owners.set('unassigned',item)}
+    if(fiscalClaimTotal){const key=communalOwner?.id??'unassigned';const item=owners.get(key)??{id:key,name:communalOwner?.nom??'Non attribué',assets:0,debt:0};item.assets+=fiscalClaimTotal;owners.set(key,item)}
     for (const p of propertyValues) {
       const account = accounts.find(a => a.id === p.property.compte_id)
       const share = account?.owners?.reduce((sum, owner) => sum + (Number(owner.quote_part) || 0), 0) || 100
