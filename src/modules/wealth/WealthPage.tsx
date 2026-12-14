@@ -8,7 +8,7 @@ type Property = { id: string; nom: string; compte_id: string | null; notes: stri
 type Value = { bien_id: string; date_valorisation: string; valeur: number }
 type Loan = { id: string; bien_id: string; compte_id?: string | null; nom: string; archived_at?: string | null; crd_note?: number; capital_initial?: number; date_deblocage?: string | null; date_premiere_echeance?: string | null }
 type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
-type AccountSnapshot = { compte_id: string; date_solde: string; solde: number }
+type AccountSnapshot = { compte_id: string; date_solde: string; solde: number; version?:number }
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
 type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: number }
 type HistoryRow = { month: string; gross: number; net: number; financial:number; realEstate:number; debt:number; fiscalClaim:number }
@@ -64,7 +64,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const financialAccounts = accounts.filter(x => !x.archived_at && !x.compte_parent_id && !excludedAccountIds.has(x.id) && !['bien_immobilier', 'pret_immobilier'].includes(x.typeCode ?? ''))
     const accountIds = financialAccounts.map(x => x.id)
     if (accountIds.length) {
-      const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde').eq('foyer_id', foyerId).in('compte_id', accountIds).eq('est_courant', true).order('date_solde', { ascending: true })
+      const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde,version').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true }).order('version', { ascending: true })
       if (sh.error) setError(sh.error.message)
       setAccountHistory((sh.data ?? []) as AccountSnapshot[])
     } else setAccountHistory([])
