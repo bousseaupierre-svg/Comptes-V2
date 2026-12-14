@@ -64,7 +64,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const financialAccounts = accounts.filter(x => !x.archived_at && !x.compte_parent_id && !excludedAccountIds.has(x.id) && !['bien_immobilier', 'pret_immobilier'].includes(x.typeCode ?? ''))
     const accountIds = financialAccounts.map(x => x.id)
     if (accountIds.length) {
-      const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true })
+      const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde').eq('foyer_id', foyerId).in('compte_id', accountIds).eq('est_courant', true).order('date_solde', { ascending: true })
       if (sh.error) setError(sh.error.message)
       setAccountHistory((sh.data ?? []) as AccountSnapshot[])
     } else setAccountHistory([])
