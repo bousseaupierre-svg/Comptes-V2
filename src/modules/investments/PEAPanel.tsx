@@ -10,7 +10,7 @@ type Valuation={id:string;actif_id:string;date_valorisation:string;valeur_totale
 const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
 
-export default function PEAPanel({foyerId,userId,account,onTabChange,navigation}:{foyerId:string;userId:string;account:Account;onTabChange:(tab:string)=>void;navigation:ReactNode}){
+export default function PEAPanel({foyerId,userId,account,navigation}:{foyerId:string;userId:string;account:Account;navigation:ReactNode}){
  const [assets,setAssets]=useState<Asset[]>([]),[values,setValues]=useState<Valuation[]>([])
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[showUpdate,setShowUpdate]=useState(false),[showAdd,setShowAdd]=useState(false),[showImport,setShowImport]=useState(false)
  const [date,setDate]=useState(today()),[total,setTotal]=useState(''),[draft,setDraft]=useState<Record<string,string>>({})
