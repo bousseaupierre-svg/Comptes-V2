@@ -300,3 +300,32 @@ html,body,#root{max-width:100%;overflow-x:clip}
  .amortization-modal .surface-heading h2{font-size:15px}
 }
 .wealth-history-warning{align-items:flex-start;line-height:1.5}
+
+
+/* Regroupement des comptes par grandes familles */
+.account-category-group+.account-category-group{margin-top:24px;padding-top:18px;border-top:1px solid var(--border,#e5e7eb)}
+.account-category-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 12px}
+.account-category-heading h2{font-size:15px;margin:0;font-weight:700}
+.account-category-heading strong{font-size:14px;font-variant-numeric:tabular-nums}
+.account-order-group+.account-order-group{margin-top:22px;padding-top:16px;border-top:1px solid var(--border,#e5e7eb)}
+.account-order-group h3{font-size:14px;margin:0 0 10px}
+.account-order-row{user-select:none;-webkit-user-select:none}
+.savings-settings-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:24px;align-items:start}
+.savings-category-option{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--border,#e5e7eb);border-radius:10px;margin:8px 0}
+.savings-category-option span{display:flex;flex-direction:column;gap:2px}
+.savings-category-option small,.rent-setting small{display:block;color:var(--muted,#6b7280);font-size:12px}
+.rent-setting{display:flex;flex-direction:column;gap:8px}
+.savings-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;margin-top:18px}
+.savings-breakdown-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--border,#e5e7eb);font-size:13px}
+.savings-breakdown-row strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.savings-method{display:block;margin-top:14px;font-size:12px;line-height:1.5}
+.booklet-history-chart{display:flex;gap:12px;align-items:stretch;margin-top:8px}
+.booklet-history-y-axis{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:10px;color:var(--muted,#6b7280);padding:4px 0 22px;min-width:58px}
+.booklet-history-plot{flex:1;min-width:0}
+.booklet-history-plot svg{display:block;width:100%;height:190px;overflow:visible}
+.booklet-history-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin-top:18px}
+.booklet-history-legend>div{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px}
+.booklet-history-legend i{width:9px;height:9px;border-radius:50%}
+.booklet-history-legend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.booklet-history-legend strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:700px){.savings-settings-grid{grid-template-columns:1fr}.savings-breakdown,.booklet-history-legend{grid-template-columns:1fr}.booklet-history-y-axis{min-width:48px;font-size:9px}.booklet-history-plot svg{height:160px}}
