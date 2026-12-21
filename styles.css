@@ -344,3 +344,40 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .booklet-history-checkboxes i{width:9px;height:9px;border-radius:50%;flex:none}
 .booklet-history-checkboxes span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:700px){.booklet-history-controls{grid-template-columns:1fr;gap:12px}.booklet-history-checkboxes{grid-template-columns:1fr 1fr}}
+
+
+/* Tableau de bord budgétaire familial */
+.dashboard-budget{max-width:1500px;margin:0 auto}
+.budget-month{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 18px;padding:10px 14px;background:var(--surface,#fff);border:1px solid var(--border,#e5e7eb);border-radius:14px}
+.budget-month strong{text-transform:capitalize;min-width:150px;text-align:center}
+.budget-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.budget-kpi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:132px;padding:18px;border:1px solid var(--border,#e5e7eb);border-radius:16px;background:var(--surface,#fff);text-align:center}
+.budget-kpi span{font-size:12px;font-weight:800;letter-spacing:.07em}
+.budget-kpi strong{font-size:clamp(23px,3vw,34px);font-weight:800;font-variant-numeric:tabular-nums}
+.budget-kpi small{font-size:12px;color:var(--muted,#6b7280)}
+.budget-kpi.income{background:#effaf4;border-color:#c5ead4;color:#176b48}
+.budget-kpi.expense{background:#fff5f3;border-color:#f1d2cc;color:#a33d36}
+.budget-kpi.remaining{background:#08734f;border-color:#b9a75b;color:white}
+.budget-kpi.remaining small{color:#e2f5eb}
+.budget-bar-card{margin:14px 0 20px;padding:15px 18px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface,#fff)}
+.budget-bar{height:13px;border-radius:20px;overflow:hidden;background:#dcece3}
+.budget-bar span{display:block;height:100%;background:#294f70;border-radius:20px}
+.budget-bar-card>div:last-child{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-size:12px;color:var(--muted,#6b7280)}
+.budget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.budget-category{min-width:0;padding:15px 16px;border:1px solid var(--border,#e5e7eb);border-radius:15px;background:var(--surface,#fff)}
+.budget-category header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;margin-bottom:5px;border-bottom:1px solid var(--border,#e5e7eb)}
+.budget-category header>span{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800}
+.budget-category header strong{white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}
+.budget-income-category{background:#f0faf4;border-color:#c5ead4}
+.budget-line{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:7px 0;border-bottom:1px dotted var(--border,#d8dce2);font-size:13px}
+.budget-line:last-child{border-bottom:0}
+.budget-line>span{min-width:0;overflow-wrap:anywhere}
+.budget-line small{display:block;margin-top:2px;color:var(--muted,#6b7280);font-size:11px}
+.budget-line b{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.budget-empty{padding:9px 0;color:var(--muted,#8b929c);font-size:12px}
+.budget-bottom{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px;padding:17px;border-radius:15px;background:#08734f;color:white}
+.budget-bottom>div{display:flex;flex-direction:column;gap:5px}
+.budget-bottom b{font-size:16px}
+.budget-bottom span{font-size:12px;color:#e2f5eb}
+.budget-capital{padding-left:16px;border-left:1px solid #ffffff55}
+@media(max-width:760px){.budget-kpis{grid-template-columns:1fr}.budget-kpi{min-height:105px}.budget-grid{grid-template-columns:1fr}.budget-bar-card>div:last-child{flex-direction:column}.budget-bottom{grid-template-columns:1fr}.budget-capital{padding:12px 0 0;border-left:0;border-top:1px solid #ffffff55}.budget-month{gap:7px}.budget-month strong{min-width:0;flex:1}.budget-month .secondary-action{padding:8px}}
