@@ -88,7 +88,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    const txMonth=tx.date_operation.slice(0,7)
    if(!monthly[txMonth])continue
    // Les crédits sur Trade Republic ou un livret sont des transferts d'épargne, jamais des revenus.
-   const incomingSavingsTransfer=amount>0&&(/incoming transfer from/.test(normalizedLabel)||/\\b(vir|virement)\\b/.test(normalizedLabel))&&/trade republic|traderepu|livret bleu|\\bcel\\b|epargne/.test(normalizedCategory+' '+normalizedLabel)
+   const incomingSavingsTransfer=amount>0&&(/incoming transfer from/.test(normalizedLabel)||/\b(vir|virement)\b/.test(normalizedLabel))&&/trade republic|traderepu|livret bleu|\bcel\b|epargne/.test(normalizedCategory+' '+normalizedLabel)
    if(incomingSavingsTransfer||isInternalTransfer(tx.libelle,categoryName))continue
    if(/dividend|dividende/.test(normalizedLabel)){
     monthly[txMonth].income+=amount
@@ -97,8 +97,8 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    }
    const rawLabel=[parent?.nom,category?.nom,tx.libelle].filter(Boolean).join(' ')
    const normalizedRaw=normalize(rawLabel)
-   const capitalOnlyRepayment=/ech pret cap(?!\\+in)/.test(normalizedLabel)
-   const savingsOperation=amount<0&&(/traderepublic|trade republic|achat crypto|epargne|livret bleu|\\bcel\\b|trade repu/.test(normalizedRaw)||capitalOnlyRepayment)
+   const capitalOnlyRepayment=/ech pret cap(?!\+in)/.test(normalizedLabel)
+   const savingsOperation=amount<0&&(/traderepublic|trade republic|achat crypto|epargne|livret bleu|\bcel\b|trade repu/.test(normalizedRaw)||capitalOnlyRepayment)
    const id=savingsOperation?'savings':classify(rawLabel,amount>0)
    if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(amount<0&&id==='savings')monthly[txMonth].savings+=Math.abs(amount)
