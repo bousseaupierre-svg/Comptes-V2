@@ -71,6 +71,8 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    // Deux écritures de virement doivent partager la même date, le même montant et deux comptes distincts.
    if(transferLabel&&a.date_operation===b.date_operation&&a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0){skip.add(a.id);skip.add(b.id)}
   }
+  const grouped:Record<string,Map<string,{label:string;amount:number;count:number}>>={}
+  for(const c of categories)grouped[c.id]=new Map()
   let dividendTotal=0,dividendCount=0
   for(const tx of transactions){
    const amount=Number(tx.montant)||0;if(!amount||skip.has(tx.id))continue
@@ -78,13 +80,19 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
    const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
    if(isInternalTransfer(tx.libelle,categoryName))continue
-   // Les versements de dividendes sont regroupés sur une seule ligne mensuelle.
    if(/dividend|dividende/.test(normalize(tx.libelle))){
     dividendTotal+=amount;dividendCount++;continue
    }
    const rawLabel=[parent?.nom,category?.nom,tx.libelle].filter(Boolean).join(' ')
    const id=classify(rawLabel,amount>0)
-   rows[id].push({id:tx.id,label:tx.libelle,amount,source:'transaction',detail:category?.nom??'Opération'})
+   // On conserve le niveau sous-catégorie, mais on additionne les opérations qui s'y rattachent.
+   const subLabel=category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations')
+   const key=normalize(subLabel)
+   const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0}
+   bucket.amount+=amount;bucket.count++;grouped[id].set(key,bucket)
+  }
+  for(const id of Object.keys(grouped)){
+   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction',detail:b.count+' opération'+(b.count>1?'s':'' )})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
   }
   if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':'')})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
@@ -106,7 +114,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     <article className="budget-kpi remaining"><span>RESTE À VIVRE</span><strong>{euro(data.income-data.expenses)}</strong><small>{(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} % disponible</small></article>
    </section>
    <section className="budget-bar-card"><div className="budget-bar"><span style={{width:ratio+'%'}}/></div><div><span>Dépenses : {euro(data.expenses)} ({ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span><span>Reste à vivre : {euro(data.income-data.expenses)} ({(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span></div></section>
-   <section className="budget-grid">{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.length} opération{group.items.length>1?'s':''}</small><strong>{euro(group.amount)}</strong></div></header></article>})}</section>
+   <section className="budget-grid">{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong></div></header>{group.items.map(item=><div className="budget-line" key={item.id}><span>{item.label}<small>{item.detail}</small></span><b>{euro(Math.abs(item.amount))}</b></div>)}</article>})}</section>
    <section className="budget-bottom"><div><b>RESTE À VIVRE : {euro(data.income-data.expenses)} / mois</b><span>Calculé uniquement sur les opérations importées du mois.</span></div></section>
   </>}
  </div>
