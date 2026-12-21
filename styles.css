@@ -385,3 +385,5 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .budget-category-total{display:flex;align-items:center;gap:10px}
 .budget-toggle{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid var(--border,#d8dce2);border-radius:8px;background:transparent;color:var(--muted,#6b7280);cursor:pointer}
 .budget-toggle:hover{background:var(--surface-hover,#f3f4f6);color:var(--text,#111827)}
+
+.budget-kpi .budget-kpi-average{display:block;margin-top:5px;font-size:11px;font-weight:500;opacity:.78}
