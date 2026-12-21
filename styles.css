@@ -387,3 +387,19 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .budget-toggle:hover{background:var(--surface-hover,#f3f4f6);color:var(--text,#111827)}
 
 .budget-kpi .budget-kpi-average{display:block;margin-top:5px;font-size:11px;font-weight:500;opacity:.78}
+
+/* Tableau de bord : conserver deux colonnes sur mobile, comme la maquette */
+@media(max-width:760px){
+ .budget-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .budget-category{padding:9px 9px;border-radius:11px}
+ .budget-category header{align-items:flex-start;flex-direction:column;gap:6px;padding-bottom:7px}
+ .budget-category header>span{font-size:11px;line-height:1.25;gap:5px}
+ .budget-category header>span svg{width:13px;height:13px;flex:none}
+ .budget-category-total{width:100%;justify-content:space-between;gap:4px}
+ .budget-category-total small{font-size:9px}
+ .budget-category header strong{font-size:11px}
+ .budget-toggle{width:24px;height:24px;flex:none}
+ .budget-line{gap:5px;padding:6px 0;font-size:10px;line-height:1.25}
+ .budget-line small{font-size:9px}
+ .budget-line b{font-size:10px}
+}
