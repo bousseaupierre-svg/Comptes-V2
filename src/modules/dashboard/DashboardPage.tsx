@@ -72,7 +72,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    if(transferLabel&&a.date_operation===b.date_operation&&a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0){skip.add(a.id);skip.add(b.id)}
   }
   const grouped:Record<string,Map<string,{label:string;amount:number;count:number}>>={}
-  for(const c of categories)grouped[c.id]=new Map()
+  for(const id of Object.keys(rows))grouped[id]=new Map()
   let dividendTotal=0,dividendCount=0
   for(const tx of transactions){
    const amount=Number(tx.montant)||0;if(!amount||skip.has(tx.id))continue
