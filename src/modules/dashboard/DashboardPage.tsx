@@ -4,7 +4,8 @@ import {supabase} from '../../../supabase'
 
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
 type Category={id:string;nom:string;categorie_parent_id:string|null;type:string}
-type OperationDetail={date:string;label:string;amount:number}\ntype Row={id:string;label:string;amount:number;source:'transaction';detail?:string;operations?:OperationDetail[]}
+type OperationDetail={date:string;label:string;amount:number}
+type Row={id:string;label:string;amount:number;source:'transaction';detail?:string;operations?:OperationDetail[]}
 const euro=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const localMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const categories=[
