@@ -87,6 +87,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    const id=classify(rawLabel,amount>0)
    // On conserve le niveau sous-catégorie, mais on additionne les opérations qui s'y rattachent.
    const subLabel=category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations')
+   if(txMonth!==month)continue
    const key=normalize(subLabel)
    const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0}
    bucket.amount+=amount;bucket.count++;grouped[id].set(key,bucket)
