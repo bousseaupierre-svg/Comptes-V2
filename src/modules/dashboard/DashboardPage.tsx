@@ -92,7 +92,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    bucket.amount+=amount;bucket.count++;grouped[id].set(key,bucket)
   }
   for(const id of Object.keys(grouped)){
-   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction',detail:b.count+' opération'+(b.count>1?'s':'' )})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
+   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,detail:b.count+' opération'+(b.count>1?'s':'' )})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
   }
   if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':'')})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
