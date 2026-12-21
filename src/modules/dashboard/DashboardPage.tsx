@@ -64,7 +64,6 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  const data=useMemo(()=>{
   const categoryMap=new Map(cats.map(c=>[c.id,c]))
   const [selectedYear,selectedMonth]=month.split('-').map(Number)
-  const currentMonthStart=month+'-01',currentMonthEnd=month+'-'+String(new Date(selectedYear,selectedMonth,0).getDate()).padStart(2,'0')
   const monthly:Record<string,{income:number;expenses:number;savings:number}>={}
   for(let offset=0;offset<12;offset++){const d=new Date(selectedYear,selectedMonth-1-offset,1),key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');monthly[key]={income:0,expenses:0,savings:0}}
   const rows:Record<string,Row[]>={};for(const c of categories)rows[c.id]=[]
