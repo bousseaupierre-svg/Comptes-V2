@@ -111,11 +111,11 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    if(txMonth!==month)continue
    const subLabel=savingsOperation?'Épargne / capital remboursé':(category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations'))
    const key=normalize(subLabel)
-   const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0}
-   bucket.amount+=amount;bucket.count++;grouped[id].set(key,bucket)
+   const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[]}
+   bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});grouped[id].set(key,bucket)
   }
   for(const id of Object.keys(grouped)){
-   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,detail:b.count+' opération'+(b.count>1?'s':'' )})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
+   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,detail:b.count+' opération'+(b.count>1?'s':'' ),operations:b.operations.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
   }
   if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':''),operations:dividendDetails.sort((a,b)=>b.date.localeCompare(a.date))})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
