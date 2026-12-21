@@ -70,16 +70,22 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    const transferLabel=isInternalTransfer(a.libelle,'')||isInternalTransfer(b.libelle,'')
    if(transferLabel&&a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0){skip.add(a.id);skip.add(b.id)}
   }
+  let dividendTotal=0,dividendCount=0
   for(const tx of transactions){
    const amount=Number(tx.montant)||0;if(!amount||skip.has(tx.id))continue
    const category=categoryMap.get(tx.categorie_id??'')
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
    const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
    if(isInternalTransfer(tx.libelle,categoryName))continue
+   // Les versements de dividendes sont regroupés sur une seule ligne mensuelle.
+   if(/dividend|dividende/.test(normalize(tx.libelle))){
+    dividendTotal+=amount;dividendCount++;continue
+   }
    const rawLabel=[parent?.nom,category?.nom,tx.libelle].filter(Boolean).join(' ')
    const id=classify(rawLabel,amount>0)
    rows[id].push({id:tx.id,label:tx.libelle,amount,source:'transaction',detail:category?.nom??'Opération'})
   }
+  if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':'')})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
   const income=totals.revenues||0,expenses=Object.entries(totals).filter(([id])=>id!=='revenues').reduce((s,[,v])=>s+Math.abs(Math.min(0,v as number)),0)
   return {rows,totals,income,expenses}
