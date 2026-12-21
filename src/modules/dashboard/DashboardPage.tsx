@@ -20,6 +20,17 @@ const categories=[
  {id:'property',label:'Immobilier locatif et crédits',icon:House},
 ]
 function normalize(s:string){return s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function isInternalTransfer(label:string,categoryName:string){
+ const s=normalize(label),c=normalize(categoryName)
+ // Catégories utilisées pour les mouvements entre comptes, livrets et placements.
+ if(/virement credit|virement debit|virement credit compte|alimentation compte|^epargne$|^cc$/.test(c))return true
+ // Libellés de transferts explicitement internes ou vers un compte/livret/placement.
+ if(/incoming transfer from m (?:pierre|mme marion)|\b(virement|transfert|transfer)\b/.test(s))return true
+ if(/\bvir\s+(?:de\s+)?(?:mme\s+)?(?:m\s+)?(?:pierre|marion)\s+bousseau\b/.test(s))return true
+ if(/\bvir\s+inst\s+m\s+p\s+bousseau\b/.test(s))return true
+ if(/\b(epargne|credit lb|debit lb|debit cc|credit cc)\b/.test(s))return true
+ return false
+}
 function classify(label:string,isIncome:boolean):string{
  const s=normalize(label)
  if(isIncome)return 'revenues'
@@ -32,14 +43,14 @@ function classify(label:string,isIncome:boolean):string{
  if(/mutuelle|sante|medecin|pharmacie|dentiste|optique|assurance habitation|responsabilite civile/.test(s))return 'health'
  if(/impot|taxe|prelevement a la source|dgfip/.test(s))return 'taxes'
  if(/mobile|telephone|internet|box|orange|sfr|free|bouygues|netflix|spotify|canal|cloud|abonnement|tv/.test(s))return 'telecom'
- return isIncome?'revenues':'daily'
+ return 'daily'
 }
 export default function DashboardPage({foyerId}:{foyerId:string}){
  const [month,setMonth]=useState(localMonth),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const load=useCallback(async()=>{
   if(!supabase)return
   setBusy(true);setError('')
-  const [year,mo]=month.split('-').map(Number),start=month+'-01',end=new Date(year,mo,0).toISOString().slice(0,10)
+  const [year,mo]=month.split('-').map(Number),start=month+'-01',end=month+'-'+String(new Date(year,mo,0).getDate()).padStart(2,'0')
   const [tx,ca]=await Promise.all([
    supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant,categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
    supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null)
@@ -52,17 +63,19 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  const data=useMemo(()=>{
   const categoryMap=new Map(cats.map(c=>[c.id,c]))
   const rows:Record<string,Row[]>={};for(const c of categories)rows[c.id]=[]
-  const transfer=/\b(virement|transfert|transfer|mise a disposition)\b/i
   const skip=new Set<string>()
+  // Repère aussi les deux écritures d'un transfert quand elles sont importées sur des comptes différents.
   for(let i=0;i<transactions.length;i++)for(let j=i+1;j<transactions.length;j++){
    const a=transactions[i],b=transactions[j]
-   if(a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0&&(transfer.test(a.libelle)||transfer.test(b.libelle))){skip.add(a.id);skip.add(b.id)}
+   const transferLabel=isInternalTransfer(a.libelle,'')||isInternalTransfer(b.libelle,'')
+   if(transferLabel&&a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0){skip.add(a.id);skip.add(b.id)}
   }
   for(const tx of transactions){
-   if(skip.has(tx.id))continue
-   const amount=Number(tx.montant)||0;if(!amount)continue
+   const amount=Number(tx.montant)||0;if(!amount||skip.has(tx.id))continue
    const category=categoryMap.get(tx.categorie_id??'')
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
+   const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
+   if(isInternalTransfer(tx.libelle,categoryName))continue
    const rawLabel=[parent?.nom,category?.nom,tx.libelle].filter(Boolean).join(' ')
    const id=classify(rawLabel,amount>0)
    rows[id].push({id:tx.id,label:tx.libelle,amount,source:'transaction',detail:category?.nom??'Opération'})
