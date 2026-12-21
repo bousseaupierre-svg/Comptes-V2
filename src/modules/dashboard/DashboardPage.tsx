@@ -4,7 +4,7 @@ import {supabase} from '../../../supabase'
 
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
 type Category={id:string;nom:string;categorie_parent_id:string|null;type:string}
-type Row={id:string;label:string;amount:number;source:'transaction';detail?:string}
+type OperationDetail={date:string;label:string;amount:number}\ntype Row={id:string;label:string;amount:number;source:'transaction';detail?:string;operations?:OperationDetail[]}
 const euro=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const localMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const categories=[
@@ -47,7 +47,7 @@ function classify(label:string,isIncome:boolean):string{
  return 'daily'
 }
 export default function DashboardPage({foyerId}:{foyerId:string}){
- const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[expandedSubcategories,setExpandedSubcategories]=useState<Set<string>>(()=>new Set()),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const load=useCallback(async()=>{
   if(!supabase)return
   setBusy(true);setError('')
@@ -80,9 +80,9 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     else{skip.add(a.id);skip.add(b.id)}
    }
   }
-  const grouped:Record<string,Map<string,{label:string;amount:number;count:number}>>={}
+  const grouped:Record<string,Map<string,{label:string;amount:number;count:number;operations:OperationDetail[]}>>={}
   for(const id of Object.keys(rows))grouped[id]=new Map()
-  let dividendTotal=0,dividendCount=0
+  let dividendTotal=0,dividendCount=0;const dividendDetails:OperationDetail[]=[]
   for(const tx of transactions){
    const amount=Number(tx.montant)||0;if(!amount||skip.has(tx.id)||savingsCredits.has(tx.id))continue
    const category=categoryMap.get(tx.categorie_id??'')
@@ -96,7 +96,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    if(incomingSavingsTransfer||isInternalTransfer(tx.libelle,categoryName))continue
    if(/dividend|dividende/.test(normalizedLabel)){
     monthly[txMonth].income+=amount
-    if(txMonth===month){dividendTotal+=amount;dividendCount++}
+    if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
    const rawLabel=[parent?.nom,category?.nom,tx.libelle].filter(Boolean).join(' ')
@@ -117,7 +117,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   for(const id of Object.keys(grouped)){
    rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,detail:b.count+' opération'+(b.count>1?'s':'' )})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
   }
-  if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':'')})
+  if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':''),operations:dividendDetails.sort((a,b)=>b.date.localeCompare(a.date))})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
   const income=totals.revenues||0,savings=Math.abs(Math.min(0,totals.savings||0)),expenses=Object.entries(totals).filter(([id])=>id!=='revenues'&&id!=='savings').reduce((s,[,v])=>s+Math.abs(Math.min(0,v as number)),0)
   const averageIncome=Object.values(monthly).reduce((sum,m)=>sum+m.income,0)/12
@@ -139,9 +139,9 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     <article className="budget-kpi expense"><span>DÉPENSES</span><strong>{euro(data.expenses)}</strong><small>{ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} % des revenus</small><small className="budget-kpi-average">Moyenne 12 mois : {euro(data.averageExpenses)} / mois</small></article>
     <article className="budget-kpi remaining"><span>RESTE À VIVRE</span><strong>{euro(data.income-data.expenses-data.savings)}</strong><small>{(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} % disponible</small><small className="budget-kpi-average">Moyenne 12 mois : {euro(data.averageRemaining)} / mois</small></article>
    </section>
-   <section className="budget-bar-card"><div className="budget-bar"><span style={{width:ratio+'%'}}/></div><div><span>Dépenses : {euro(data.expenses)} ({ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span><span>Reste à vivre : {euro(data.income-data.expenses)} ({(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span></div></section>
-   <section className="budget-grid">{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong><button type="button" className="budget-toggle" aria-expanded={!collapsed.has(group.id)} aria-controls={'budget-subcategories-'+group.id} aria-label={(collapsed.has(group.id)?'Afficher':'Masquer')+' les sous-catégories de '+group.label} onClick={()=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(group.id))next.delete(group.id);else next.add(group.id);return next})}>{collapsed.has(group.id)?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></div></header>{!collapsed.has(group.id)&&<div id={'budget-subcategories-'+group.id}>{group.items.map(item=><div className="budget-line" key={item.id}><span>{item.label}<small>{item.detail}</small></span><b>{euro(Math.abs(item.amount))}</b></div>)}</div>}</article>})}</section>
-   <section className="budget-bottom"><div><b>RESTE À VIVRE : {euro(data.income-data.expenses)} / mois</b><span>Calculé uniquement sur les opérations importées du mois.</span></div></section>
+   <section className="budget-bar-card"><div className="budget-bar"><span style={{width:ratio+'%'}}/></div><div><span>Dépenses : {euro(data.expenses)} ({ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span><span>Reste à vivre : {euro(data.income-data.expenses-data.savings)} ({(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span></div></section>
+   <section className="budget-grid">{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong><button type="button" className="budget-toggle" aria-expanded={!collapsed.has(group.id)} aria-controls={'budget-subcategories-'+group.id} aria-label={(collapsed.has(group.id)?'Afficher':'Masquer')+' les sous-catégories de '+group.label} onClick={()=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(group.id))next.delete(group.id);else next.add(group.id);return next})}>{collapsed.has(group.id)?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></div></header>{!collapsed.has(group.id)&&<div id={'budget-subcategories-'+group.id}>{group.items.map(item=><div className="budget-subcategory-wrap" key={item.id}><button type="button" className="budget-line budget-subcategory" aria-expanded={expandedSubcategories.has(item.id)} onClick={()=>setExpandedSubcategories(previous=>{const next=new Set(previous);if(next.has(item.id))next.delete(item.id);else next.add(item.id);return next})}><span>{item.label}<small>{item.detail} · Voir le détail</small></span><b>{euro(Math.abs(item.amount))}</b></button>{expandedSubcategories.has(item.id)&&<div className="budget-operation-list">{(item.operations??[]).map((op,index)=><div className="budget-operation" key={item.id+'-'+op.date+'-'+index}><span><small>{new Intl.DateTimeFormat('fr-FR').format(new Date(op.date+'T12:00:00'))}</small>{op.label}</span><b>{euro(Math.abs(op.amount))}</b></div>)}</div>}</div>)}</div>}</article>})}</section>
+   <section className="budget-bottom"><div><b>RESTE À VIVRE : {euro(data.income-data.expenses-data.savings)} / mois</b><span>Calculé uniquement sur les opérations importées du mois.</span></div></section>
   </>}
  </div>
 }
