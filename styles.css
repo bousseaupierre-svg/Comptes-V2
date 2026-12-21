@@ -403,3 +403,16 @@ html,body,#root{max-width:100%;overflow-x:clip}
  .budget-line small{font-size:9px}
  .budget-line b{font-size:10px}
 }
+
+
+/* Détails dépliables des sous-catégories du budget */
+.budget-subcategory{width:100%;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.budget-subcategory:hover{background:var(--surface-hover,#f5f7fa)}
+.budget-subcategory>span{flex:1}
+.budget-subcategory>span small{color:var(--primary,#315f91)}
+.budget-operation-list{margin:0 0 7px 8px;padding:4px 0 4px 10px;border-left:2px solid var(--border,#d8dce2)}
+.budget-operation{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:6px 0;font-size:11px;line-height:1.3}
+.budget-operation>span{min-width:0;overflow-wrap:anywhere}
+.budget-operation small{display:block;color:var(--muted,#6b7280);font-size:9px;margin-bottom:2px}
+.budget-operation b{white-space:nowrap;font-size:10px;font-variant-numeric:tabular-nums}
+.budget-subcategory-wrap:last-child .budget-operation-list{margin-bottom:0}
