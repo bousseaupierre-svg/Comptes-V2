@@ -9,6 +9,7 @@ const euro=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:
 const localMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const categories=[
  {id:'revenues',label:'Revenus',icon:TrendingUp},
+ {id:'savings',label:'Épargne / capital remboursé',icon:TrendingUp},
  {id:'children',label:'Enfants et famille',icon:Users},
  {id:'home',label:'Logement et énergie',icon:House},
  {id:'transport',label:'Transports et véhicules',icon:Car},
@@ -50,7 +51,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  const load=useCallback(async()=>{
   if(!supabase)return
   setBusy(true);setError('')
-  const [year,mo]=month.split('-').map(Number),start=month+'-01',end=month+'-'+String(new Date(year,mo,0).getDate()).padStart(2,'0')
+  const [year,mo]=month.split('-').map(Number),periodStart=new Date(year,mo-12,1),start=periodStart.getFullYear()+'-'+String(periodStart.getMonth()+1).padStart(2,'0')+'-01',end=month+'-'+String(new Date(year,mo,0).getDate()).padStart(2,'0')
   const [tx,ca]=await Promise.all([
    supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant,categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
    supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null)
@@ -62,6 +63,10 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  useEffect(()=>{void load().catch(e=>{setError(e instanceof Error?e.message:'Chargement impossible');setBusy(false)})},[load])
  const data=useMemo(()=>{
   const categoryMap=new Map(cats.map(c=>[c.id,c]))
+  const [selectedYear,selectedMonth]=month.split('-').map(Number)
+  const currentMonthStart=month+'-01',currentMonthEnd=month+'-'+String(new Date(selectedYear,selectedMonth,0).getDate()).padStart(2,'0')
+  const monthly:Record<string,{income:number;expenses:number;savings:number}>={}
+  for(let offset=0;offset<12;offset++){const d=new Date(selectedYear,selectedMonth-1-offset,1),key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');monthly[key]={income:0,expenses:0,savings:0}}
   const rows:Record<string,Row[]>={};for(const c of categories)rows[c.id]=[]
   const skip=new Set<string>()
   // Repère aussi les deux écritures d'un transfert quand elles sont importées sur des comptes différents.
@@ -79,15 +84,28 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    const category=categoryMap.get(tx.categorie_id??'')
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
    const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
-   if(isInternalTransfer(tx.libelle,categoryName))continue
-   if(/dividend|dividende/.test(normalize(tx.libelle))){
-    dividendTotal+=amount;dividendCount++;continue
+   const normalizedLabel=normalize(tx.libelle),normalizedCategory=normalize(categoryName)
+   const txMonth=tx.date_operation.slice(0,7)
+   if(!monthly[txMonth])continue
+   // Les crédits sur Trade Republic ou un livret sont des transferts d'épargne, jamais des revenus.
+   const incomingSavingsTransfer=amount>0&&(/incoming transfer from/.test(normalizedLabel)||/\\b(vir|virement)\\b/.test(normalizedLabel))&&/trade republic|traderepu|livret bleu|\\bcel\\b|epargne/.test(normalizedCategory+' '+normalizedLabel)
+   if(incomingSavingsTransfer||isInternalTransfer(tx.libelle,categoryName))continue
+   if(/dividend|dividende/.test(normalizedLabel)){
+    monthly[txMonth].income+=amount
+    if(txMonth===month){dividendTotal+=amount;dividendCount++}
+    continue
    }
    const rawLabel=[parent?.nom,category?.nom,tx.libelle].filter(Boolean).join(' ')
-   const id=classify(rawLabel,amount>0)
-   // On conserve le niveau sous-catégorie, mais on additionne les opérations qui s'y rattachent.
-   const subLabel=category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations')
+   const normalizedRaw=normalize(rawLabel)
+   const capitalOnlyRepayment=/ech pret cap(?!\\+in)/.test(normalizedLabel)
+   const savingsOperation=amount<0&&(/traderepublic|trade republic|achat crypto|epargne|livret bleu|\\bcel\\b|trade repu/.test(normalizedRaw)||capitalOnlyRepayment)
+   const id=savingsOperation?'savings':classify(rawLabel,amount>0)
+   if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
+   else if(amount<0&&id==='savings')monthly[txMonth].savings+=Math.abs(amount)
+   else if(amount<0)monthly[txMonth].expenses+=Math.abs(amount)
+   // Les lignes détaillées restent limitées au mois sélectionné.
    if(txMonth!==month)continue
+   const subLabel=savingsOperation?'Épargne / capital remboursé':(category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations'))
    const key=normalize(subLabel)
    const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0}
    bucket.amount+=amount;bucket.count++;grouped[id].set(key,bucket)
@@ -97,11 +115,14 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   }
   if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':'')})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
-  const income=totals.revenues||0,expenses=Object.entries(totals).filter(([id])=>id!=='revenues').reduce((s,[,v])=>s+Math.abs(Math.min(0,v as number)),0)
-  return {rows,totals,income,expenses}
+  const income=totals.revenues||0,savings=Math.abs(Math.min(0,totals.savings||0)),expenses=Object.entries(totals).filter(([id])=>id!=='revenues'&&id!=='savings').reduce((s,[,v])=>s+Math.abs(Math.min(0,v as number)),0)
+  const averageIncome=Object.values(monthly).reduce((sum,m)=>sum+m.income,0)/12
+  const averageExpenses=Object.values(monthly).reduce((sum,m)=>sum+m.expenses,0)/12
+  const averageSavings=Object.values(monthly).reduce((sum,m)=>sum+m.savings,0)/12
+  return {rows,totals,income,expenses,savings,averageIncome,averageExpenses,averageRemaining:averageIncome-averageExpenses-averageSavings}
  },[transactions,cats])
  const moneyRows=useMemo(()=>categories.map(c=>({ ...c,items:data.rows[c.id]??[],amount:data.totals[c.id]??0 })).filter(c=>c.items.length),[data])
- const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
+ const ratio=data.income>0?Math.min(100,(data.expenses+data.savings)/data.income*100):0
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(month.slice(0,4)),Number(month.slice(5,7))-1,1))
  const changeMonth=(delta:number)=>{const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+delta,1);setMonth(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
  return <div className="module-page dashboard-budget">
@@ -110,9 +131,9 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   {error&&<div className="error-box">{error}</div>}
   {busy?<div className="empty-state"><div className="loader"/>Chargement du budget…</div>:<>
    <section className="budget-kpis">
-    <article className="budget-kpi income"><span>REVENUS</span><strong>{euro(data.income)}</strong><small>100 % des entrées</small></article>
-    <article className="budget-kpi expense"><span>DÉPENSES</span><strong>{euro(data.expenses)}</strong><small>{ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} % des revenus</small></article>
-    <article className="budget-kpi remaining"><span>RESTE À VIVRE</span><strong>{euro(data.income-data.expenses)}</strong><small>{(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} % disponible</small></article>
+    <article className="budget-kpi income"><span>REVENUS</span><strong>{euro(data.income)}</strong><small>100 % des entrées</small><small className="budget-kpi-average">Moyenne 12 mois : {euro(data.averageIncome)} / mois</small></article>
+    <article className="budget-kpi expense"><span>DÉPENSES</span><strong>{euro(data.expenses)}</strong><small>{ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} % des revenus</small><small className="budget-kpi-average">Moyenne 12 mois : {euro(data.averageExpenses)} / mois</small></article>
+    <article className="budget-kpi remaining"><span>RESTE À VIVRE</span><strong>{euro(data.income-data.expenses-data.savings)}</strong><small>{(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} % disponible</small><small className="budget-kpi-average">Moyenne 12 mois : {euro(data.averageRemaining)} / mois</small></article>
    </section>
    <section className="budget-bar-card"><div className="budget-bar"><span style={{width:ratio+'%'}}/></div><div><span>Dépenses : {euro(data.expenses)} ({ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span><span>Reste à vivre : {euro(data.income-data.expenses)} ({(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span></div></section>
    <section className="budget-grid">{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong><button type="button" className="budget-toggle" aria-expanded={!collapsed.has(group.id)} aria-controls={'budget-subcategories-'+group.id} aria-label={(collapsed.has(group.id)?'Afficher':'Masquer')+' les sous-catégories de '+group.label} onClick={()=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(group.id))next.delete(group.id);else next.add(group.id);return next})}>{collapsed.has(group.id)?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></div></header>{!collapsed.has(group.id)&&<div id={'budget-subcategories-'+group.id}>{group.items.map(item=><div className="budget-line" key={item.id}><span>{item.label}<small>{item.detail}</small></span><b>{euro(Math.abs(item.amount))}</b></div>)}</div>}</article>})}</section>
