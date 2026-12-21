@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
-import {ArrowDownLeft,ArrowUpRight,RefreshCw,ChevronLeft,ChevronRight,Wallet,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp} from 'lucide-react'
+import {RefreshCw,ChevronLeft,ChevronRight,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp} from 'lucide-react'
 import {supabase} from '../../../supabase'
 
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
@@ -9,7 +9,6 @@ type Loan={id:string;bien_id:string}
 type Due={pret_id:string;date_echeance:string;montant_mensualite:number;montant_capital:number|null;montant_interets:number|null;montant_assurance:number|null}
 type Rent={bien_id:string;montant:number;date_revenu:string;libelle:string}
 type Row={id:string;label:string;amount:number;source:'transaction'|'loyer'|'crédit';detail?:string}
-type Group={id:string;label:string;rows:Row[];amount:number}
 const euro=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const localMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const categories=[
@@ -79,7 +78,6 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    if(a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0&&(transfer.test(a.libelle)||transfer.test(b.libelle))){skip.add(a.id);skip.add(b.id)}
   }
   const loanLabels=/credit immobilier|pret immobilier|echeance de pret|mensualite pret|emprunt immobilier/i
-  const incomeRent=rents.reduce((s,r)=>s+Number(r.montant),0)
   for(const tx of transactions){
    if(skip.has(tx.id))continue
    const amount=Number(tx.montant)||0;if(!amount)continue
@@ -95,12 +93,9 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   for(const rent of rents){const p=properties.find(x=>x.id===rent.bien_id);const amount=Number(rent.montant)*(p?.quote_part??100)/100;rows.revenues.push({id:'rent-'+rent.bien_id+'-'+rent.date_revenu+'-'+rent.libelle,label:rent.libelle||'Loyer encaissé',amount,source:'loyer',detail:propertyNames.get(rent.bien_id)??'Immobilier'})}
   let loanTotal=0,capital=0,interest=0,insurance=0
   for(const due of dues){const loan=loans.find(x=>x.id===due.pret_id),p=properties.find(x=>x.id===loan?.bien_id),share=(p?.quote_part??100)/100;const amount=Number(due.montant_mensualite)||0;loanTotal+=amount*share;capital+=(Number(due.montant_capital)||0)*share;interest+=(Number(due.montant_interets)||0)*share;insurance+=(Number(due.montant_assurance)||0)*share;rows.property.push({id:'loan-'+due.pret_id+'-'+due.date_echeance,label:'Mensualité de crédit',amount:-amount*share,source:'crédit',detail:(p?.nom??'Bien immobilier')+' · dont capital '+euro((Number(due.montant_capital)||0)*share)})}
-  const groups=categories.map(c=>c.id)
-  const mapped=categories
-  const result=categories.map(c=>c.id)
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
   const income=totals.revenues||0,expenses=Object.entries(totals).filter(([id])=>id!=='revenues').reduce((s,[,v])=>s+Math.abs(Math.min(0,v as number)),0)
-  return {rows,totals,income,expenses,capital,interest,insurance,loanTotal,groups,mapped,result}
+  return {rows,totals,income,expenses,capital,interest,insurance,loanTotal}
  },[transactions,cats,properties,loans,dues,rents])
  const moneyRows=useMemo(()=>categories.map(c=>({ ...c,items:data.rows[c.id]??[],amount:data.totals[c.id]??0 })).filter(c=>c.items.length||c.id==='revenues'),[data])
  const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
