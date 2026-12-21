@@ -67,7 +67,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   // Repère aussi les deux écritures d'un transfert quand elles sont importées sur des comptes différents.
   for(let i=0;i<transactions.length;i++)for(let j=i+1;j<transactions.length;j++){
    const a=transactions[i],b=transactions[j]
-   const transferLabel=isInternalTransfer(a.libelle,'')||isInternalTransfer(b.libelle,'')||/\\bvir\\b/.test(normalize(a.libelle))||/\\bvir\\b/.test(normalize(b.libelle))
+   const transferLabel=isInternalTransfer(a.libelle,'')||isInternalTransfer(b.libelle,'')||/\bvir\b/.test(normalize(a.libelle))||/\bvir\b/.test(normalize(b.libelle))
    // Deux écritures de virement doivent partager la même date, le même montant et deux comptes distincts.
    if(transferLabel&&a.date_operation===b.date_operation&&a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0){skip.add(a.id);skip.add(b.id)}
   }
