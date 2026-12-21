@@ -68,19 +68,24 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   const monthly:Record<string,{income:number;expenses:number;savings:number}>={}
   for(let offset=0;offset<12;offset++){const d=new Date(selectedYear,selectedMonth-1-offset,1),key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');monthly[key]={income:0,expenses:0,savings:0}}
   const rows:Record<string,Row[]>={};for(const c of categories)rows[c.id]=[]
-  const skip=new Set<string>()
+  const skip=new Set<string>(),savingsCredits=new Set<string>()
   // Repère aussi les deux écritures d'un transfert quand elles sont importées sur des comptes différents.
   for(let i=0;i<transactions.length;i++)for(let j=i+1;j<transactions.length;j++){
    const a=transactions[i],b=transactions[j]
    const transferLabel=isInternalTransfer(a.libelle,'')||isInternalTransfer(b.libelle,'')||/\bvir\b/.test(normalize(a.libelle))||/\bvir\b/.test(normalize(b.libelle))
    // Deux écritures de virement doivent partager la même date, le même montant et deux comptes distincts.
-   if(transferLabel&&a.date_operation===b.date_operation&&a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0){skip.add(a.id);skip.add(b.id)}
+   if(transferLabel&&a.date_operation===b.date_operation&&a.compte_id!==b.compte_id&&Math.round(Math.abs(Number(a.montant))*100)===Math.round(Math.abs(Number(b.montant))*100)&&Number(a.montant)*Number(b.montant)<0){
+    const aCategory=normalize(categoryMap.get(a.categorie_id??'')?.nom??''),bCategory=normalize(categoryMap.get(b.categorie_id??'')?.nom??'')
+    const savingsTransfer=/trade republic|traderepu|achat crypto|livret bleu|epargne|\bcel\b/.test(aCategory+' '+normalize(a.libelle)+' '+bCategory+' '+normalize(b.libelle))
+    if(savingsTransfer){if(Number(a.montant)>0)savingsCredits.add(a.id);else savingsCredits.add(b.id)}
+    else{skip.add(a.id);skip.add(b.id)}
+   }
   }
   const grouped:Record<string,Map<string,{label:string;amount:number;count:number}>>={}
   for(const id of Object.keys(rows))grouped[id]=new Map()
   let dividendTotal=0,dividendCount=0
   for(const tx of transactions){
-   const amount=Number(tx.montant)||0;if(!amount||skip.has(tx.id))continue
+   const amount=Number(tx.montant)||0;if(!amount||skip.has(tx.id)||savingsCredits.has(tx.id))continue
    const category=categoryMap.get(tx.categorie_id??'')
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
    const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
