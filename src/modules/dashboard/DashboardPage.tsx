@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
-import {RefreshCw,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp,PiggyBank} from 'lucide-react'
+import {RefreshCw,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp,PiggyBank,CircleHelp} from 'lucide-react'
 import {supabase} from '../../../supabase'
 
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
@@ -21,6 +21,7 @@ const categories=[
  {id:'savings',label:'Épargne',icon:PiggyBank},
  {id:'exceptional',label:'Exceptionnel',icon:Receipt},
  {id:'property',label:'Immobilier locatif et crédits',icon:House},
+ {id:'unassigned',label:'Non affectées',icon:CircleHelp},
 ]
 function normalize(s:string){return s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
 function isInternalTransfer(label:string,categoryName:string){
@@ -33,59 +34,21 @@ function isInternalTransfer(label:string,categoryName:string){
  if(/\b(credit lb|debit lb|debit cc|credit cc)\b/.test(s))return true
  return false
 }
-const explicitCategoryMap:Record<string,string>={
- 'revenu':'revenues','salaire':'revenues','allocations':'revenues','loyer percu':'revenues','loyers':'revenues',
- 'enfants':'children','bebe':'children','cantine':'children','cantine lmg':'children','gym valentin':'children','paje':'children','ecole valentin':'children','kinous garde':'children','kinous':'children',
- 'maison':'home','maison mureaux':'home','energie':'home','eau':'home','electricite':'home','assurance habitation':'property','assurance habitation st denis':'property','charge copro':'property','charge co pro':'property','charges copro':'property',
- 'voiture':'transport','essence':'transport','ad blue':'transport','parking gare':'transport','peage autoroute':'transport','assurance auto 208':'transport','assurance auto':'transport','navigo':'transport','sncf':'transport','train':'transport','velo':'transport','parking':'transport','peage':'transport','garage':'transport',
- 'alimentation':'daily','course':'daily','courses':'daily','lidl':'daily','restau entreprise':'daily','midi':'daily','nespresso':'daily',
- 'restaurant':'leisure','loisir':'leisure','vacances':'leisure','vetement':'leisure','vetements':'leisure','vetement bebe':'children','sport':'leisure',
- 'sante':'health','mutuelle':'health','medecin':'health','pharmacie':'health','assurance pret':'property','assurance emprunteur':'property',
- 'impot':'taxes','impots':'taxes','taxe fonciere':'taxes','taxe d habitation':'taxes','taxe d\'habitation':'taxes','dons':'taxes','don assoc - ecole valentin':'taxes',
- 'telephone':'telecom','internet':'telecom','abonnement':'telecom','disney plus':'telecom','kube':'telecom','darty':'telecom','apple':'telecom',
- 'pret immo':'property','pret immobilier':'property','ptz':'property','credit immobilier':'property','credit':'property','emprunt':'property','copropriete':'property','syndic':'property',
- 'exceptionnel':'exceptional','exceptionnelle':'exceptional',
- 'trade republic':'savings','trade repu':'savings','pea':'savings','compte pea':'savings','assurance vie':'savings','achat crypto':'savings','livret bleu':'ignore','ldd':'ignore','cel':'ignore','virement credit':'ignore','cc':'ignore','cj':'ignore','debit':'ignore','epargne':'ignore','per pierre':'ignore','placements':'ignore','dca-crypto':'ignore','crypto':'ignore','bourse':'ignore'
-}
-function isFuelOperation(parentName:string,childName:string,label:string){
- const p=normalize(parentName),c=normalize(childName),l=normalize(label)
- return /essence|carburant|gazole|diesel|ad blue/.test(p+' '+c)||/station total|total epone|total pornic|esso|shell|rel\.prunay|rel\.fontaine|auchan verneuil/.test(l)
-}
-function classify(parentName:string,childName:string,label:string,isIncome:boolean):string{
- const labelText=normalize(label)
- if(/\b(ecole valentin|kinous(?: garde)?|kinou garde)\b/.test(labelText))return 'children'
- if(/parking verneuil(?:le)?/.test(labelText))return 'transport'
- if(/\bkube\b|\bdarty\b|apple(?:\.com\/bill)?/.test(labelText))return 'telecom'
- if(isIncome)return 'revenues'
- if(isFuelOperation(parentName,childName,label))return 'transport'
- if(/\bdons?\b|donation|unicef|restos du coeur|medecins du monde/.test(normalize(childName+' '+label)))return 'taxes'
- const normalizedParent=normalize(parentName),normalizedChild=normalize(childName),normalizedLabel=normalize(label)
- if(explicitCategoryMap[normalizedChild])return explicitCategoryMap[normalizedChild]
- if(explicitCategoryMap[normalizedParent])return explicitCategoryMap[normalizedParent]
- if(/pret immo|ech pret|ptz|assurance de pret|assurance pret|credit immobilier|emprunt/.test(normalizedLabel))return 'property'
- if(/voiture|auto|essence|carburant|garage|peage|parking|navigo|ratp|sncf|train|velo/.test(normalizedLabel))return 'transport'
- if(/electricite|edf|engie|gaz|eau|chauffage|maison|habitation/.test(normalizedLabel))return 'home'
- if(/impot|taxe|dgfip/.test(normalizedLabel))return 'taxes'
- if(/mutuelle|sante|medecin|pharmacie|dentiste|optique/.test(normalizedLabel))return 'health'
- if(/creche|cantine|ecole|scolair|enfant|paje/.test(normalizedLabel))return 'children'
- if(/restaurant|cinema|sortie|vacance|voyage|hotel|vetement|chaussure|loisir|sport/.test(normalizedLabel))return 'leisure'
- if(/mobile|telephone|internet|box|orange|sfr|free|bouygues|netflix|spotify|canal|abonnement/.test(normalizedLabel))return 'telecom'
- return 'daily'
-}
 export default function DashboardPage({foyerId}:{foyerId:string}){
- const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[expandedSubcategories,setExpandedSubcategories]=useState<Set<string>>(()=>new Set()),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[investmentAccountIds,setInvestmentAccountIds]=useState<Set<string>>(()=>new Set()),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[expandedSubcategories,setExpandedSubcategories]=useState<Set<string>>(()=>new Set()),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[investmentAccountIds,setInvestmentAccountIds]=useState<Set<string>>(()=>new Set()),[dashboardMappings,setDashboardMappings]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const load=useCallback(async()=>{
   if(!supabase)return
   setBusy(true);setError('')
   const [year,mo]=month.split('-').map(Number),periodStart=new Date(year,mo-12,1),start=periodStart.getFullYear()+'-'+String(periodStart.getMonth()+1).padStart(2,'0')+'-01',end=month+'-'+String(new Date(year,mo,0).getDate()).padStart(2,'0')
-  const [tx,ca,ac]=await Promise.all([
+  const [tx,ca,ac,mp]=await Promise.all([
    supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant,categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
    supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null),
-   supabase.from('comptes').select('id,nom,libelle').eq('foyer_id',foyerId).is('archived_at',null)
+   supabase.from('comptes').select('id,nom,libelle').eq('foyer_id',foyerId).is('archived_at',null),
+   supabase.from('categories_tableau_bord').select('categorie_id,groupe_code').eq('foyer_id',foyerId)
   ])
-  for(const x of [tx,ca,ac])if(x.error)throw x.error
+  for(const x of [tx,ca,ac,mp])if(x.error)throw x.error
   const investmentIds=new Set((ac.data??[]).filter(a=>/pea|assurance vie|kraken|trade republic/i.test([a.nom,a.libelle].filter(Boolean).join(' '))).map(a=>a.id))
-  setTransactions((tx.data??[]) as Tx[]);setCats((ca.data??[]) as Category[]);setInvestmentAccountIds(investmentIds)
+  setTransactions((tx.data??[]) as Tx[]);setCats((ca.data??[]) as Category[]);setInvestmentAccountIds(investmentIds);setDashboardMappings(Object.fromEntries((mp.data??[]).map((x:any)=>[x.categorie_id,x.groupe_code])))
   setBusy(false)
  },[foyerId,month])
  useEffect(()=>{void load().catch(e=>{setError(e instanceof Error?e.message:'Chargement impossible');setBusy(false)})},[load])
@@ -134,13 +97,13 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
-   const savingsOperation=amount<0&&!/frais|commission|droits de garde/.test(normalizedLabel)&&(/trade republic|traderepu|assurance vie|apicil epargne|\bkraken\b|\bpea\b|compte pea/.test(normalizedCategory+' '+normalizedLabel))
-   const id=savingsTransfers.has(tx.id)||savingsOperation?'savings':classify(parent?.nom??'',category?.nom??'',tx.libelle,amount>0)
+   const mappedGroup=dashboardMappings[category?.id??'']??dashboardMappings[parent?.id??'']??'unassigned'
+   const id=savingsTransfers.has(tx.id)?'savings':mappedGroup
    if(id==='ignore')continue
    if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
-   const subLabel=savingsTransfers.has(tx.id)?'Virements vers placements':isFuelOperation(parent?.nom??'',category?.nom??'',tx.libelle)?'Essence':(/ecole valentin|kinous(?: garde)?|kinou garde/.test(normalizedLabel)?'École et garde':/parking verneuil(?:le)?/.test(normalizedLabel)?'Parking Verneuil':/\bkube\b|\bdarty\b|apple(?:\.com\/bill)?/.test(normalizedLabel)?'Abonnements':(category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations')))
+   const subLabel=savingsTransfers.has(tx.id)?'Virements vers placements':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
    const key=normalize(subLabel)
    const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[]}
    bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});grouped[id].set(key,bucket)
@@ -154,7 +117,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   const averageIncome=Object.values(monthly).reduce((sum,m)=>sum+m.income,0)/12
   const averageExpenses=Object.values(monthly).reduce((sum,m)=>sum+m.expenses,0)/12
   return {rows,totals,income,expenses,averageIncome,averageExpenses,averageRemaining:averageIncome-averageExpenses}
- },[transactions,cats,investmentAccountIds,month])
+ },[transactions,cats,investmentAccountIds,dashboardMappings,month])
  const moneyRows=useMemo(()=>categories.map(c=>({ ...c,items:data.rows[c.id]??[],amount:data.totals[c.id]??0 })).filter(c=>c.items.length),[data])
  const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(month.slice(0,4)),Number(month.slice(5,7))-1,1))
