@@ -1,7 +1,7 @@
 create table if not exists public.parametres_analyse (
   foyer_id uuid primary key references public.foyers(id) on delete cascade,
   salaire_category_ids uuid[] not null default '{}'::uuid[],
-  loyer_saint_denis numeric(12,2) not null default 1407,
+  loyer_mensuel_reference numeric(12,2) not null default 0,
   updated_at timestamptz not null default now()
 );
 
