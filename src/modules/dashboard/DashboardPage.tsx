@@ -16,8 +16,9 @@ const categories=[
  {id:'daily',label:'Alimentation et quotidien',icon:ShoppingBasket},
  {id:'leisure',label:'Loisirs et habillement',icon:Plane},
  {id:'health',label:'Santé et assurances',icon:HeartPulse},
- {id:'taxes',label:'Impôts et taxes',icon:Receipt},
+ {id:'taxes',label:'Impôts',icon:Receipt},
  {id:'telecom',label:'Télécoms et abonnements',icon:Wifi},
+ {id:'exceptional',label:'Exceptionnel',icon:Receipt},
  {id:'property',label:'Immobilier locatif et crédits',icon:House},
 ]
 function normalize(s:string){return s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
@@ -34,17 +35,24 @@ const explicitCategoryMap:Record<string,string>={
  'revenu':'revenues','salaire':'revenues','allocations':'revenues','loyer percu':'revenues','loyers':'revenues',
  'enfants':'children','bebe':'children','cantine':'children','cantine lmg':'children','gym valentin':'children','paje':'children',
  'maison':'home','maison mureaux':'home','energie':'home','eau':'home','electricite':'home','assurance habitation':'home','charge copro':'home','charges copro':'home',
- 'voiture':'transport','essence':'transport','assurance auto 208':'transport','assurance auto':'transport','navigo':'transport','sncf':'transport','train':'transport','velo':'transport','parking':'transport','peage':'transport','garage':'transport',
+ 'voiture':'transport','essence':'transport','ad blue':'transport','parking gare':'transport','peage autoroute':'transport','assurance auto 208':'transport','assurance auto':'transport','navigo':'transport','sncf':'transport','train':'transport','velo':'transport','parking':'transport','peage':'transport','garage':'transport',
  'alimentation':'daily','course':'daily','courses':'daily','lidl':'daily','restau entreprise':'daily','midi':'daily','nespresso':'daily',
  'restaurant':'leisure','loisir':'leisure','vacances':'leisure','vetement':'leisure','vetements':'leisure','vetement bebe':'children','sport':'leisure',
  'sante':'health','mutuelle':'health','medecin':'health','pharmacie':'health','assurance pret':'property','assurance emprunteur':'property',
- 'impot':'taxes','impots':'taxes','taxe fonciere':'property',
- 'telephone':'telecom','internet':'telecom','abonnement':'telecom',
+ 'impot':'taxes','impots':'taxes','taxe fonciere':'taxes','taxe d habitation':'taxes','dons':'taxes','don assoc - ecole valentin':'taxes',
+ 'telephone':'telecom','internet':'telecom','abonnement':'telecom','disney plus':'telecom',
  'pret immo':'property','pret immobilier':'property','ptz':'property','credit immobilier':'property','credit':'property','emprunt':'property','copropriete':'property','syndic':'property',
+ 'exceptionnel':'exceptional','exceptionnelle':'exceptional',
  'trade republic':'ignore','pea':'ignore','assurance vie':'ignore','placements':'ignore','livret bleu':'ignore','ldd':'ignore','cel':'ignore','virement credit':'ignore','cc':'ignore','cj':'ignore','debit':'ignore','epargne':'ignore','per pierre':'ignore','bourse':'ignore'
+}
+function isFuelOperation(parentName:string,childName:string,label:string){
+ const p=normalize(parentName),c=normalize(childName),l=normalize(label)
+ return /essence|carburant|gazole|diesel|ad blue/.test(p+' '+c)||/station total|total epone|total pornic|esso|shell|rel\\.prunay|rel\\.fontaine|auchan verneuil/.test(l)
 }
 function classify(parentName:string,childName:string,label:string,isIncome:boolean):string{
  if(isIncome)return 'revenues'
+ if(isFuelOperation(parentName,childName,label))return 'transport'
+ if(/\\bdon\\b|donation|unicef|restos du coeur|medecins du monde/.test(normalize(childName+' '+label)))return 'taxes'
  const normalizedParent=normalize(parentName),normalizedChild=normalize(childName),normalizedLabel=normalize(label)
  if(explicitCategoryMap[normalizedChild])return explicitCategoryMap[normalizedChild]
  if(explicitCategoryMap[normalizedParent])return explicitCategoryMap[normalizedParent]
@@ -108,7 +116,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
-   const subLabel=category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations')
+   const subLabel=isFuelOperation(parent?.nom??'',category?.nom??'',tx.libelle)?'Essence':(category?.categorie_parent_id?category.nom:(category?.nom??'Autres opérations'))
    const key=normalize(subLabel)
    const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[]}
    bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});grouped[id].set(key,bucket)
