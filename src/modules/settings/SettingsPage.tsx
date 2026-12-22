@@ -36,7 +36,7 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  const [draggedId,setDraggedId]=useState<string|null>(null)
  const [savingOrder,setSavingOrder]=useState(false)
  const [salaryCategoryIds,setSalaryCategoryIds]=useState<string[]>([])
- const [rentSaintDenis,setRentSaintDenis]=useState('1407')
+ const [referenceRent,setReferenceRent]=useState('0')
  const [savingConfig,setSavingConfig]=useState(false)
  const [dashboardMappings,setDashboardMappings]=useState<Record<string,string>>({})
  const [savingDashboardCategory,setSavingDashboardCategory]=useState<string|null>(null)
@@ -51,13 +51,13 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
   const [c,r,p,d]=await Promise.all([
    supabase.from('categories').select('id,nom,type,systeme,actif,archived_at,categorie_parent_id').or('foyer_id.is.null,foyer_id.eq.'+foyerId).order('nom'),
    supabase.from('regles_categorisation').select('id,nom,valeur_recherche,categorie_id,priorite,mode_correspondance,actif,archived_at').eq('foyer_id',foyerId).order('priorite',{ascending:false}),
-   supabase.from('parametres_analyse').select('salaire_category_ids,loyer_saint_denis').eq('foyer_id',foyerId).maybeSingle(),
+   supabase.from('parametres_analyse').select('salaire_category_ids,loyer_mensuel_reference').eq('foyer_id',foyerId).maybeSingle(),
    supabase.from('categories_tableau_bord').select('categorie_id,groupe_code').eq('foyer_id',foyerId)
   ])
   if(c.error)setErr(c.error.message);else setCats((c.data??[]) as C[])
   if(r.error)setErr(r.error.message);else setRules((r.data??[]) as R[])
   if(d.error)setErr(d.error.message);else setDashboardMappings(Object.fromEntries((d.data??[]).map((x:any)=>[x.categorie_id,x.groupe_code])))
-  if(p.error)setErr(p.error.message);else if(p.data){setSalaryCategoryIds(p.data.salaire_category_ids??[]);setRentSaintDenis(String(p.data.loyer_saint_denis??1407))}else{setSalaryCategoryIds(((c.data??[]) as C[]).filter(x=>x.nom.toLocaleLowerCase('fr')==='salaire'&&x.actif&&!x.archived_at).map(x=>x.id));setRentSaintDenis('1407')}
+  if(p.error)setErr(p.error.message);else if(p.data){setSalaryCategoryIds(p.data.salaire_category_ids??[]);setReferenceRent(String(p.data.loyer_mensuel_reference??0))}else{setSalaryCategoryIds(((c.data??[]) as C[]).filter(x=>x.nom.toLocaleLowerCase('fr')==='salaire'&&x.actif&&!x.archived_at).map(x=>x.id));setReferenceRent('0')}
  }
  useEffect(()=>{void load()},[foyerId])
  useEffect(()=>{setAccountOrder([...accounts].sort((a,b)=>a.ordre_affichage-b.ordre_affichage||a.nom.localeCompare(b.nom,'fr')))},[accounts])
@@ -85,10 +85,10 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  }
  async function saveSavingsConfig(){
   if(!supabase)return
-  const rent=Number(rentSaintDenis.replace(',','.'))
+  const rent=Number(referenceRent.replace(',','.'))
   if(!Number.isFinite(rent)||rent<0){setErr('Le loyer doit être un montant positif ou nul.');return}
   setSavingConfig(true);setErr('')
-  const {error}=await supabase.from('parametres_analyse').upsert({foyer_id:foyerId,salaire_category_ids:salaryCategoryIds,loyer_saint_denis:rent,updated_at:new Date().toISOString()},{onConflict:'foyer_id'})
+  const {error}=await supabase.from('parametres_analyse').upsert({foyer_id:foyerId,salaire_category_ids:salaryCategoryIds,loyer_mensuel_reference:rent,updated_at:new Date().toISOString()},{onConflict:'foyer_id'})
   if(error)setErr(error.message)
   setSavingConfig(false)
  }
@@ -184,9 +184,9 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
     {!visibleRules.length&&<p className="muted">Aucune règle.</p>}
    </div>
   </section>:tab==='savings'?<section className="surface">
-   <div className="surface-heading"><div><h2>Paramètres du taux d’épargne</h2><p>Les revenus retenus sont les salaires sélectionnés et le loyer mensuel de Saint-Denis. Le calcul du salaire utilise les opérations réellement enregistrées pour le mois choisi.</p></div></div>
+   <div className="surface-heading"><div><h2>Paramètres du taux d’épargne</h2><p>Les revenus retenus sont les salaires sélectionnés et le loyer mensuel de référence. Le calcul du salaire utilise les opérations réellement enregistrées pour le mois choisi.</p></div></div>
    <div className="savings-settings-grid"><div><h3>Catégories de salaires</h3><p className="muted">Sélectionne les catégories qui correspondent aux salaires nets du foyer.</p>{cats.filter(c=>c.nom.toLocaleLowerCase('fr')==='salaire'&&c.actif&&!c.archived_at).map(c=><label className="savings-category-option" key={c.id}><input type="checkbox" checked={salaryCategoryIds.includes(c.id)} onChange={e=>setSalaryCategoryIds(old=>e.target.checked?[...old,c.id]:old.filter(id=>id!==c.id))}/><span>Salaire <small>{parents.find(p=>p.id===c.categorie_parent_id)?.nom??'Catégorie principale'}</small></span></label>)}{!cats.some(c=>c.nom.toLocaleLowerCase('fr')==='salaire'&&c.actif&&!c.archived_at)&&<p className="muted">Aucune catégorie « Salaire » active trouvée.</p>}</div>
-    <label className="rent-setting">Loyer mensuel Saint-Denis (€)<input type="number" min="0" step="0.01" value={rentSaintDenis} onChange={e=>setRentSaintDenis(e.target.value)}/><small>Valeur initiale reprise : 1 407 € par mois. Modifie-la si le loyer évolue.</small></label></div>
+    <label className="rent-setting">Loyer mensuel de référence (€)<input type="number" min="0" step="0.01" value={referenceRent} onChange={e=>setReferenceRent(e.target.value)}/><small>Montant utilisé dans le calcul du taux d’épargne. Il peut être ajusté à tout moment.</small></label></div>
    <div className="modal-actions"><button className="primary-action" onClick={()=>void saveSavingsConfig()} disabled={savingConfig}>{savingConfig?'Enregistrement…':'Enregistrer les paramètres'}</button></div>
   </section>:<section className="surface">
    <div className="surface-heading"><div><h2>Ordre des comptes par catégorie</h2><p>Glisse les comptes uniquement à l’intérieur de leur catégorie. Le classement entre catégories reste fixe.</p></div><span className="muted">{savingOrder?'Enregistrement…':'Glisser-déposer'}</span></div>
