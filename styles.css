@@ -432,3 +432,14 @@ html,body,#root{max-width:100%;overflow-x:clip}
  .dashboard-budget .budget-kpi small{font-size:9px;line-height:1.2}
  .dashboard-budget .budget-kpi .budget-kpi-average{font-size:8px;line-height:1.2}
 }
+
+
+/* Paramètres : correspondance des catégories du tableau de bord */
+.dashboard-category-mapping-list{display:grid;gap:8px;margin-top:16px}
+.dashboard-category-mapping-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,300px) auto;align-items:center;gap:14px;padding:10px 12px;border:1px solid var(--border,#e5e7eb);border-radius:10px;background:var(--surface,#fff)}
+.dashboard-category-mapping-row>span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.dashboard-category-mapping-row>span b{font-size:13px}
+.dashboard-category-mapping-row small{font-size:11px;color:var(--muted,#6b7280)}
+.dashboard-category-mapping-row select{width:100%;min-width:0;min-height:38px;padding:7px 10px;border:1px solid var(--border,#dbe1e8);border-radius:8px;background:var(--surface,#fff);color:inherit}
+.dashboard-mapping-note{margin-top:14px;font-size:12px}
+@media(max-width:650px){.dashboard-category-mapping-row{grid-template-columns:minmax(0,1fr);gap:7px;padding:10px}.dashboard-category-mapping-row select{min-height:36px}}
