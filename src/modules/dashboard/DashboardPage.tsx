@@ -135,7 +135,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
-   const savingsOperation=amount<0&&(/trade republic|traderepu|assurance vie|apicil epargne|\bkraken\b|\bpea\b|compte pea/.test(normalizedCategory+' '+normalizedLabel))
+   const savingsOperation=amount<0&&!/frais|commission|droits de garde/.test(normalizedLabel)&&(/trade republic|traderepu|assurance vie|apicil epargne|\bkraken\b|\bpea\b|compte pea/.test(normalizedCategory+' '+normalizedLabel))
    const id=savingsTransfers.has(tx.id)||savingsOperation?'savings':classify(parent?.nom??'',category?.nom??'',tx.libelle,amount>0)
    if(id==='ignore')continue
    if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
