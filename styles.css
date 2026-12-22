@@ -443,3 +443,5 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .dashboard-category-mapping-row select{width:100%;min-width:0;min-height:38px;padding:7px 10px;border:1px solid var(--border,#dbe1e8);border-radius:8px;background:var(--surface,#fff);color:inherit}
 .dashboard-mapping-note{margin-top:14px;font-size:12px}
 @media(max-width:650px){.dashboard-category-mapping-row{grid-template-columns:minmax(0,1fr);gap:7px;padding:10px}.dashboard-category-mapping-row select{min-height:36px}}
+
+.dashboard-category-search{display:flex;flex-direction:column;gap:6px;max-width:520px;margin-top:16px;font-size:12px;font-weight:700;color:var(--text,#26364d)}.dashboard-category-search input{width:100%;min-height:38px;padding:8px 11px;border:1px solid var(--border,#dbe1e8);border-radius:8px;background:var(--surface,#fff);color:inherit;font-weight:400}
