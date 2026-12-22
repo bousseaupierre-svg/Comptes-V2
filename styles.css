@@ -416,3 +416,19 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .budget-operation small{display:block;color:var(--muted,#6b7280);font-size:9px;margin-bottom:2px}
 .budget-operation b{white-space:nowrap;font-size:10px;font-variant-numeric:tabular-nums}
 .budget-subcategory-wrap:last-child .budget-operation-list{margin-bottom:0}
+
+
+/* KPI du tableau de bord : cartes plus compactes */
+.dashboard-budget .budget-kpis{gap:10px}
+.dashboard-budget .budget-kpi{min-height:108px;padding:12px;gap:5px;border-radius:12px}
+.dashboard-budget .budget-kpi strong{font-size:clamp(20px,2.4vw,29px)}
+.dashboard-budget .budget-kpi small{font-size:11px}
+.dashboard-budget .budget-kpi .budget-kpi-average{font-size:10px;margin-top:2px}
+@media(max-width:760px){
+ .dashboard-budget .budget-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .dashboard-budget .budget-kpi{min-height:94px;padding:8px 4px;gap:4px;border-radius:10px}
+ .dashboard-budget .budget-kpi span{font-size:9px;letter-spacing:0}
+ .dashboard-budget .budget-kpi strong{font-size:clamp(12px,3.3vw,16px);white-space:nowrap}
+ .dashboard-budget .budget-kpi small{font-size:9px;line-height:1.2}
+ .dashboard-budget .budget-kpi .budget-kpi-average{font-size:8px;line-height:1.2}
+}
