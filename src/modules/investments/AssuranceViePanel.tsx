@@ -3,7 +3,7 @@ import type {ReactNode} from 'react'
 import { RefreshCw, Archive, TrendingUp, GripVertical, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, FileUp } from 'lucide-react'
 import { supabase } from '../../../supabase'
 
-type Account = { id: string; nom: string; typeCode?: string }
+type Account = { id: string; nom: string; typeCode?: string; owners?: { nom:string; quote_part:number }[] }
 type Asset = { id: string; nom: string; code_isin: string | null; ordre: number | null }
 type Valuation = { id: string; actif_id: string; date_valorisation: string; valeur_totale: number; quantite: number | null; commentaire: string | null }
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n)
@@ -27,8 +27,8 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
     if (ae || ve || ce) { setError(ae?.message || ve?.message || ce?.message || 'Erreur de chargement'); return }
     const aa = (a ?? []) as Asset[], vv = (v ?? []) as Valuation[]
     setAssets(aa); setValues(vv.filter(x => aa.some(y => y.id === x.actif_id)))
-    const holder = account.nom.toLowerCase().includes('marion') ? 'Marion' : 'Pierre'
-    const payer = accounts.find(x => x.nom.trim().toLowerCase() === holder.toLowerCase())
+    const ownerNames = (account.owners ?? []).filter(x => x.quote_part > 0).map(x => x.nom)
+    const payer = accounts.find(x => x.typeCode === 'compte_courant' && x.owners?.some(owner => owner.quote_part > 0 && ownerNames.includes(owner.nom)))
     if (payer && cat?.id) {
       const { data: tx, error: te } = await supabase.from('transactions').select('montant,date_operation').eq('foyer_id', foyerId).eq('compte_id', payer.id).eq('categorie_id', cat.id).is('archived_at', null)
       if (te) setError(te.message)
