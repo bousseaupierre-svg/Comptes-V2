@@ -107,7 +107,6 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   for(let offset=0;offset<12;offset++){const d=new Date(selectedYear,selectedMonth-1-offset,1),key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');monthly[key]={income:0,expenses:0}}
   const rows:Record<string,Row[]>={};for(const c of categories)rows[c.id]=[]
   const skip=new Set<string>(),savingsTransfers=new Set<string>()
-  const categoryText=(tx:Tx)=>{const c=categoryMap.get(tx.categorie_id??'');const p=c?.categorie_parent_id?categoryMap.get(c.categorie_parent_id):c;return normalize([p?.nom,c?.nom].filter(Boolean).join(' '))}
   const savingsDestination=(tx:Tx)=>investmentAccountIds.has(tx.compte_id)
   for(let i=0;i<transactions.length;i++)for(let j=i+1;j<transactions.length;j++){
    const a=transactions[i],b=transactions[j]
