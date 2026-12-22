@@ -38,6 +38,8 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  const [salaryCategoryIds,setSalaryCategoryIds]=useState<string[]>([])
  const [rentSaintDenis,setRentSaintDenis]=useState('1407')
  const [savingConfig,setSavingConfig]=useState(false)
+ const [dashboardMappings,setDashboardMappings]=useState<Record<string,string>>({})
+ const [savingDashboardCategory,setSavingDashboardCategory]=useState<string|null>(null)
  const parents=useMemo(()=>cats.filter(c=>!c.categorie_parent_id),[cats])
  const children=(id:string)=>cats.filter(c=>c.categorie_parent_id===id)
  const activeCats=cats.filter(c=>c.actif&&!c.archived_at)
@@ -45,13 +47,15 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  async function load(){
   if(!supabase)return
   setErr('')
-  const [c,r,p]=await Promise.all([
+  const [c,r,p,d]=await Promise.all([
    supabase.from('categories').select('id,nom,type,systeme,actif,archived_at,categorie_parent_id').or('foyer_id.is.null,foyer_id.eq.'+foyerId).order('nom'),
    supabase.from('regles_categorisation').select('id,nom,valeur_recherche,categorie_id,priorite,mode_correspondance,actif,archived_at').eq('foyer_id',foyerId).order('priorite',{ascending:false}),
-   supabase.from('parametres_analyse').select('salaire_category_ids,loyer_saint_denis').eq('foyer_id',foyerId).maybeSingle()
+   supabase.from('parametres_analyse').select('salaire_category_ids,loyer_saint_denis').eq('foyer_id',foyerId).maybeSingle(),
+   supabase.from('categories_tableau_bord').select('categorie_id,groupe_code').eq('foyer_id',foyerId)
   ])
   if(c.error)setErr(c.error.message);else setCats((c.data??[]) as C[])
   if(r.error)setErr(r.error.message);else setRules((r.data??[]) as R[])
+  if(d.error)setErr(d.error.message);else setDashboardMappings(Object.fromEntries((d.data??[]).map((x:any)=>[x.categorie_id,x.groupe_code])))
   if(p.error)setErr(p.error.message);else if(p.data){setSalaryCategoryIds(p.data.salaire_category_ids??[]);setRentSaintDenis(String(p.data.loyer_saint_denis??1407))}else{setSalaryCategoryIds(((c.data??[]) as C[]).filter(x=>x.nom.toLocaleLowerCase('fr')==='salaire'&&x.actif&&!x.archived_at).map(x=>x.id));setRentSaintDenis('1407')}
  }
  useEffect(()=>{void load()},[foyerId])
@@ -70,6 +74,13 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
   const failed=results.find(x=>x.error)
   if(failed?.error)setErr(failed.error.message);else onAccountsUpdated()
   setSavingOrder(false)
+ }
+ async function saveDashboardMapping(categoryId:string,groupCode:string){
+  if(!supabase)return
+  setSavingDashboardCategory(categoryId);setErr('')
+  const {error}=await supabase.from('categories_tableau_bord').upsert({foyer_id:foyerId,categorie_id:categoryId,groupe_code:groupCode,updated_at:new Date().toISOString()},{onConflict:'foyer_id,categorie_id'})
+  if(error)setErr(error.message);else setDashboardMappings(old=>({...old,[categoryId]:groupCode}))
+  setSavingDashboardCategory(null)
  }
  async function saveSavingsConfig(){
   if(!supabase)return
@@ -130,9 +141,9 @@ export default function SettingsPage({foyerId,accounts,onAccountsUpdated}:{foyer
  const visibleRules=rules.filter(r=>showArchived||(!r.archived_at&&r.actif))
  return <div className="module-page">
   <div className="page-heading"><div><span className="eyebrow">CONFIGURATION</span><h1>Paramètres</h1><p className="muted">Gestion des catégories, de l’ordre des comptes et des paramètres d’épargne.</p></div><button className="secondary-action" onClick={()=>void load()}><RefreshCw size={14}/> Actualiser</button></div>
-  <div className="tab-strip"><button className={tab==='categories'?'selected':''} onClick={()=>setTab('categories')}>Catégories</button><button className={tab==='rules'?'selected':''} onClick={()=>setTab('rules')}>Règles de catégorisation</button><button className={tab==='order'?'selected':''} onClick={()=>setTab('order')}>Ordre des comptes</button><button className={tab==='savings'?'selected':''} onClick={()=>setTab('savings')}>Taux d’épargne</button></div>
+  <div className="tab-strip"><button className={tab==='categories'?'selected':''} onClick={()=>setTab('categories')}>Catégories</button><button className={tab==='rules'?'selected':''} onClick={()=>setTab('rules')}>Règles de catégorisation</button><button className={tab==='order'?'selected':''} onClick={()=>setTab('order')}>Ordre des comptes</button><button className={tab==='dashboard'?'selected':''} onClick={()=>setTab('dashboard')}>Catégories du tableau de bord</button><button className={tab==='savings'?'selected':''} onClick={()=>setTab('savings')}>Taux d’épargne</button></div>
   {err&&<div className="error-box">{err}</div>}
-  {tab==='categories'?<section className="surface">
+  {tab==='dashboard'?<section className="surface"><div className="surface-heading"><div><h2>Correspondance des catégories</h2><p className="muted">Chaque catégorie ou sous-catégorie d’Opérations est rattachée à une rubrique du tableau de bord. Le changement est appliqué aux opérations historiques et futures de cette catégorie.</p></div></div><div className="dashboard-category-mapping-list">{activeCats.filter(c=>!c.archived_at).sort((a,b)=>{const ap=parents.find(p=>p.id===a.categorie_parent_id)?.nom??a.nom,bp=parents.find(p=>p.id===b.categorie_parent_id)?.nom??b.nom;return ap.localeCompare(bp,'fr')||Number(!!a.categorie_parent_id)-Number(!!b.categorie_parent_id)||a.nom.localeCompare(b.nom,'fr')}).map(c=>{const parent=parents.find(p=>p.id===c.categorie_parent_id);const group=dashboardMappings[c.id]??'unassigned';return <div className="dashboard-category-mapping-row" key={c.id}><span><b>{c.nom}</b><small>{parent?'Sous-catégorie de '+parent.nom:'Catégorie principale'}</small></span><select aria-label={'Catégorie tableau de bord pour '+c.nom} value={group} disabled={savingDashboardCategory===c.id} onChange={e=>void saveDashboardMapping(c.id,e.target.value)}><option value="unassigned">Non affectée</option><option value="revenues">Revenus</option><option value="children">Enfants et famille</option><option value="home">Logement et énergie</option><option value="transport">Transports et véhicules</option><option value="daily">Alimentation et quotidien</option><option value="leisure">Loisirs et habillement</option><option value="health">Santé et assurances</option><option value="taxes">Impôts</option><option value="telecom">Télécoms et abonnements</option><option value="savings">Épargne</option><option value="exceptional">Exceptionnel</option><option value="property">Immobilier locatif et crédits</option></select>{savingDashboardCategory===c.id&&<small>Enregistrement…</small>}</div>})}</div><p className="muted dashboard-mapping-note">Les catégories non affectées apparaîtront dans une rubrique dédiée du tableau de bord. Tu peux modifier cette correspondance à tout moment.</p></section>:tab==='categories'?<section className="surface">
    <div className="surface-heading"><div><h2>Catégories et sous-catégories</h2><p className="muted">Développe une catégorie pour gérer ses sous-catégories. Les changements sont répercutés automatiquement dans les sélecteurs.</p></div><label className="muted"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/> Afficher les catégories archivées</label></div>
    <div className="module-form-grid">
     <label>Nom<input value={name} onChange={e=>setName(e.target.value)} placeholder="Nouvelle catégorie"/></label>
