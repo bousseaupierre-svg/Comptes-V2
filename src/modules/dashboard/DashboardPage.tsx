@@ -97,7 +97,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
-   const mappedGroup=dashboardMappings[category?.id??'']??dashboardMappings[parent?.id??'']??'unassigned'
+   const childGroup=dashboardMappings[category?.id??''];const mappedGroup=childGroup&&childGroup!=='unassigned'?childGroup:dashboardMappings[parent?.id??'']??childGroup??'unassigned'
    const id=savingsTransfers.has(tx.id)?'savings':mappedGroup
    if(id==='ignore')continue
    if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
