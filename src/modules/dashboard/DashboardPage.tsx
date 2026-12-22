@@ -28,9 +28,6 @@ function isInternalTransfer(label:string,categoryName:string){
  const s=normalize(label),c=normalize(categoryName)
  if(/virement credit|virement debit|alimentation compte|^epargne$|^cc$/.test(c))return true
  if(/\b(virement|transfert|transfer)\b/.test(s)||/^vir(?:\s|$)/.test(s))return true
- if(/\bvir\s+(?:de\s+)?(?:mme\s+)?(?:m\s+)?(?:pierre|marion)\s+bousseau\b/.test(s))return true
- if(/\bvir\s+inst\s+m\s+p\s+bousseau\b/.test(s))return true
- if(/^vir\s+(?:cj|lb|livret bleu)\b/.test(s)||/\bvir inst vir alim compte\b/.test(s)||/\bvir inst m p(?:ierre)? bousseau\b/.test(s)||/\bvir de mme marion bousseau\b/.test(s))return true
  if(/\b(credit lb|debit lb|debit cc|credit cc)\b/.test(s))return true
  return false
 }
