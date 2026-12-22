@@ -45,19 +45,13 @@ const explicitCategoryMap:Record<string,string>={
  'pret immo':'property','pret immobilier':'property','ptz':'property','credit immobilier':'property','credit':'property','emprunt':'property','charge copro':'property','copropriete':'property','syndic':'property',
  'trade republic':'ignore','pea':'ignore','assurance vie':'ignore','placements':'ignore','livret bleu':'ignore','ldd':'ignore','cel':'ignore','virement credit':'ignore','cc':'ignore','cj':'ignore','debit':'ignore','epargne':'ignore','per pierre':'ignore','bourse':'ignore'
 }
-function classify(categoryName:string,label:string,isIncome:boolean):string{
+function classify(parentName:string,childName:string,label:string,isIncome:boolean):string{
  if(isIncome)return 'revenues'
- const names=categoryName.split(' ').map(normalize)
- const normalizedCategory=normalize(categoryName)
- const normalizedLabel=normalize(label)
- // Correspondance explicite sur la sous-catégorie, puis sur sa catégorie parente.
- const exact=explicitCategoryMap[normalizedCategory]
- if(exact)return exact
- const childFirst=names.length>1?explicitCategoryMap[names[names.length-1]]:undefined
- if(childFirst)return childFirst
- for(const [name,target] of Object.entries(explicitCategoryMap)){
-  if(normalizedCategory===name||normalizedCategory.startsWith(name+' '))return target
- }
+ const normalizedParent=normalize(parentName),normalizedChild=normalize(childName),normalizedLabel=normalize(label)
+ // La sous-catégorie explicite prime toujours sur la catégorie parente.
+ if(explicitCategoryMap[normalizedChild])return explicitCategoryMap[normalizedChild]
+ if(explicitCategoryMap[normalizedParent])return explicitCategoryMap[normalizedParent]
+
  if(/pret immo|ech pret|ptz|assurance de pret|assurance pret|credit immobilier|emprunt/.test(normalizedLabel))return 'property'
  if(/voiture|auto|essence|carburant|garage|peage|parking|navigo|ratp|sncf|train|velo/.test(normalizedLabel))return 'transport'
  if(/electricite|edf|engie|gaz|eau|chauffage|maison|habitation/.test(normalizedLabel))return 'home'
