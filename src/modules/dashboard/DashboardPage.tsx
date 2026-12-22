@@ -39,7 +39,7 @@ const explicitCategoryMap:Record<string,string>={
  'alimentation':'daily','course':'daily','courses':'daily','lidl':'daily','restau entreprise':'daily','midi':'daily','nespresso':'daily',
  'restaurant':'leisure','loisir':'leisure','vacances':'leisure','vetement':'leisure','vetements':'leisure','vetement bebe':'children','sport':'leisure',
  'sante':'health','mutuelle':'health','medecin':'health','pharmacie':'health','assurance pret':'property','assurance emprunteur':'property',
- 'impot':'taxes','impots':'taxes','taxe fonciere':'taxes','taxe d habitation':'taxes','dons':'taxes','don assoc - ecole valentin':'taxes',
+ 'impot':'taxes','impots':'taxes','taxe fonciere':'taxes','taxe d habitation':'taxes','taxe d\'habitation':'taxes','dons':'taxes','don assoc - ecole valentin':'taxes',
  'telephone':'telecom','internet':'telecom','abonnement':'telecom','disney plus':'telecom',
  'pret immo':'property','pret immobilier':'property','ptz':'property','credit immobilier':'property','credit':'property','emprunt':'property','copropriete':'property','syndic':'property',
  'exceptionnel':'exceptional','exceptionnelle':'exceptional',
@@ -47,12 +47,12 @@ const explicitCategoryMap:Record<string,string>={
 }
 function isFuelOperation(parentName:string,childName:string,label:string){
  const p=normalize(parentName),c=normalize(childName),l=normalize(label)
- return /essence|carburant|gazole|diesel|ad blue/.test(p+' '+c)||/station total|total epone|total pornic|esso|shell|rel\\.prunay|rel\\.fontaine|auchan verneuil/.test(l)
+ return /essence|carburant|gazole|diesel|ad blue/.test(p+' '+c)||/station total|total epone|total pornic|esso|shell|rel\.prunay|rel\.fontaine|auchan verneuil/.test(l)
 }
 function classify(parentName:string,childName:string,label:string,isIncome:boolean):string{
  if(isIncome)return 'revenues'
  if(isFuelOperation(parentName,childName,label))return 'transport'
- if(/\\bdon\\b|donation|unicef|restos du coeur|medecins du monde/.test(normalize(childName+' '+label)))return 'taxes'
+ if(/\bdons?\b|donation|unicef|restos du coeur|medecins du monde/.test(normalize(childName+' '+label)))return 'taxes'
  const normalizedParent=normalize(parentName),normalizedChild=normalize(childName),normalizedLabel=normalize(label)
  if(explicitCategoryMap[normalizedChild])return explicitCategoryMap[normalizedChild]
  if(explicitCategoryMap[normalizedParent])return explicitCategoryMap[normalizedParent]
