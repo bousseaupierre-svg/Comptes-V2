@@ -88,14 +88,15 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  },[foyerId,month])
  useEffect(()=>{void load().catch(e=>{setError(e instanceof Error?e.message:'Chargement impossible');setBusy(false)})},[load])
  useEffect(()=>{
-  if(!supabase)return
-  const channel=supabase.channel('dashboard-transactions-'+foyerId)
+  const client=supabase
+  if(!client)return
+  const channel=client.channel('dashboard-transactions-'+foyerId)
    .on('postgres_changes',{event:'*',schema:'public',table:'transactions',filter:'foyer_id=eq.'+foyerId},()=>{void load().catch(e=>setError(e instanceof Error?e.message:'Actualisation impossible'))})
    .subscribe()
   const refreshWhenVisible=()=>{if(document.visibilityState==='visible')void load().catch(e=>setError(e instanceof Error?e.message:'Actualisation impossible'))}
   window.addEventListener('focus',refreshWhenVisible)
   document.addEventListener('visibilitychange',refreshWhenVisible)
-  return ()=>{window.removeEventListener('focus',refreshWhenVisible);document.removeEventListener('visibilitychange',refreshWhenVisible);void supabase.removeChannel(channel)}
+  return ()=>{window.removeEventListener('focus',refreshWhenVisible);document.removeEventListener('visibilitychange',refreshWhenVisible);void client.removeChannel(channel)}
  },[foyerId,load])
  const data=useMemo(()=>{
   const categoryMap=new Map(cats.map(c=>[c.id,c]))
