@@ -115,12 +115,9 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
-   const rawLabel=[parent?.nom,category?.nom,tx.libelle].filter(Boolean).join(' ')
-    const capitalOnlyRepayment=/ech pret cap(?!\+in)/.test(normalizedLabel)
-   const savingsOperation=amount<0&&(/traderepublic|trade republic|achat crypto|epargne|livret bleu|\bcel\b|trade repu/.test(normalizedRaw)||capitalOnlyRepayment)
-   const id=savingsOperation?'savings':classify(rawLabel,amount>0)
+   const id=classify(parent?.nom??'',category?.nom??'',tx.libelle,amount>0)
+   if(id==='ignore')continue
    if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
-   else if(amount<0&&id==='savings')monthly[txMonth].savings+=Math.abs(amount)
    else if(amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    // Les lignes détaillées restent limitées au mois sélectionné.
    if(txMonth!==month)continue
@@ -137,7 +134,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   const income=totals.revenues||0,expenses=Object.entries(totals).filter(([id])=>id!=='revenues').reduce((s,[,v])=>s+Math.abs(Math.min(0,v as number)),0)
   const averageIncome=Object.values(monthly).reduce((sum,m)=>sum+m.income,0)/12
   const averageExpenses=Object.values(monthly).reduce((sum,m)=>sum+m.expenses,0)/12
-  return {rows,totals,income,expenses,savings,averageIncome,averageExpenses,averageRemaining:averageIncome-averageExpenses}
+  return {rows,totals,income,expenses,averageIncome,averageExpenses,averageRemaining:averageIncome-averageExpenses}
  },[transactions,cats])
  const moneyRows=useMemo(()=>categories.map(c=>({ ...c,items:data.rows[c.id]??[],amount:data.totals[c.id]??0 })).filter(c=>c.items.length),[data])
  const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
