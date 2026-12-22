@@ -30,7 +30,7 @@ function isInternalTransfer(label:string,categoryName:string){
  if(/\bvir\s+(?:de\s+)?(?:mme\s+)?(?:m\s+)?(?:pierre|marion)\s+bousseau\b/.test(s))return true
  if(/\bvir\s+inst\s+m\s+p\s+bousseau\b/.test(s))return true
  if(/^vir\s+(?:cj|lb|livret bleu)\b/.test(s)||/\bvir inst vir alim compte\b/.test(s)||/\bvir inst m p(?:ierre)? bousseau\b/.test(s)||/\bvir de mme marion bousseau\b/.test(s))return true
- if(/\b(epargne|credit lb|debit lb|debit cc|credit cc)\b/.test(s))return true
+ if(/\b(credit lb|debit lb|debit cc|credit cc)\b/.test(s))return true
  return false
 }
 const explicitCategoryMap:Record<string,string>={
@@ -45,7 +45,7 @@ const explicitCategoryMap:Record<string,string>={
  'telephone':'telecom','internet':'telecom','abonnement':'telecom','disney plus':'telecom','kube':'telecom','darty':'telecom','apple':'telecom',
  'pret immo':'property','pret immobilier':'property','ptz':'property','credit immobilier':'property','credit':'property','emprunt':'property','copropriete':'property','syndic':'property',
  'exceptionnel':'exceptional','exceptionnelle':'exceptional',
- 'trade republic':'savings','pea':'savings','assurance vie':'savings','placements':'savings','dca-crypto':'savings','crypto':'savings','livret bleu':'ignore','ldd':'ignore','cel':'ignore','virement credit':'ignore','cc':'ignore','cj':'ignore','debit':'ignore','epargne':'ignore','per pierre':'savings','bourse':'savings'
+ 'trade republic':'savings','trade repu':'savings','pea':'savings','compte pea':'savings','assurance vie':'savings','achat crypto':'savings','livret bleu':'ignore','ldd':'ignore','cel':'ignore','virement credit':'ignore','cc':'ignore','cj':'ignore','debit':'ignore','epargne':'ignore','per pierre':'ignore','placements':'ignore','dca-crypto':'ignore','crypto':'ignore','bourse':'ignore'
 }
 function isFuelOperation(parentName:string,childName:string,label:string){
  const p=normalize(parentName),c=normalize(childName),l=normalize(label)
@@ -73,17 +73,19 @@ function classify(parentName:string,childName:string,label:string,isIncome:boole
  return 'daily'
 }
 export default function DashboardPage({foyerId}:{foyerId:string}){
- const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[expandedSubcategories,setExpandedSubcategories]=useState<Set<string>>(()=>new Set()),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[expandedSubcategories,setExpandedSubcategories]=useState<Set<string>>(()=>new Set()),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[investmentAccountIds,setInvestmentAccountIds]=useState<Set<string>>(()=>new Set()),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const load=useCallback(async()=>{
   if(!supabase)return
   setBusy(true);setError('')
   const [year,mo]=month.split('-').map(Number),periodStart=new Date(year,mo-12,1),start=periodStart.getFullYear()+'-'+String(periodStart.getMonth()+1).padStart(2,'0')+'-01',end=month+'-'+String(new Date(year,mo,0).getDate()).padStart(2,'0')
-  const [tx,ca]=await Promise.all([
+  const [tx,ca,ac]=await Promise.all([
    supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant,categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
-   supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null)
+   supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null),
+   supabase.from('comptes').select('id,nom,libelle').eq('foyer_id',foyerId).is('archived_at',null)
   ])
-  for(const x of [tx,ca])if(x.error)throw x.error
-  setTransactions((tx.data??[]) as Tx[]);setCats((ca.data??[]) as Category[])
+  for(const x of [tx,ca,ac])if(x.error)throw x.error
+  const investmentIds=new Set((ac.data??[]).filter(a=>/pea|assurance vie|kraken|trade republic/i.test([a.nom,a.libelle].filter(Boolean).join(' '))).map(a=>a.id))
+  setTransactions((tx.data??[]) as Tx[]);setCats((ca.data??[]) as Category[]);setInvestmentAccountIds(investmentIds)
   setBusy(false)
  },[foyerId,month])
  useEffect(()=>{void load().catch(e=>{setError(e instanceof Error?e.message:'Chargement impossible');setBusy(false)})},[load])
@@ -106,7 +108,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   const rows:Record<string,Row[]>={};for(const c of categories)rows[c.id]=[]
   const skip=new Set<string>(),savingsTransfers=new Set<string>()
   const categoryText=(tx:Tx)=>{const c=categoryMap.get(tx.categorie_id??'');const p=c?.categorie_parent_id?categoryMap.get(c.categorie_parent_id):c;return normalize([p?.nom,c?.nom].filter(Boolean).join(' '))}
-  const savingsDestination=(tx:Tx)=>/trade republic|assurance vie|pea|crypto|dca|placement|bourse/.test(categoryText(tx))
+  const savingsDestination=(tx:Tx)=>investmentAccountIds.has(tx.compte_id)
   for(let i=0;i<transactions.length;i++)for(let j=i+1;j<transactions.length;j++){
    const a=transactions[i],b=transactions[j]
    const transferLabel=isInternalTransfer(a.libelle,'')||isInternalTransfer(b.libelle,'')||/\bvir\b/.test(normalize(a.libelle))||/\bvir\b/.test(normalize(b.libelle))
@@ -119,7 +121,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   for(const id of Object.keys(rows))grouped[id]=new Map()
   let dividendTotal=0,dividendCount=0;const dividendDetails:OperationDetail[]=[]
   for(const tx of transactions){
-   const amount=Number(tx.montant)||0;if(!amount||(skip.has(tx.id)&&!savingsTransfers.has(tx.id)))continue
+   const amount=Number(tx.montant)||0;if(!amount||investmentAccountIds.has(tx.compte_id)||(skip.has(tx.id)&&!savingsTransfers.has(tx.id)))continue
    const category=categoryMap.get(tx.categorie_id??'')
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
    const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
@@ -133,7 +135,8 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
-   const id=savingsTransfers.has(tx.id)||(amount<0&&/trade republic|assurance vie|pea|crypto|dca|placement|bourse|per pierre/.test(normalizedCategory+' '+normalizedLabel))?'savings':classify(parent?.nom??'',category?.nom??'',tx.libelle,amount>0)
+   const savingsOperation=amount<0&&(/trade republic|traderepu|assurance vie|apicil epargne|\bkraken\b|\bbinance\b|\bpea\b|compte pea/.test(normalizedCategory+' '+normalizedLabel))
+   const id=savingsTransfers.has(tx.id)||savingsOperation?'savings':classify(parent?.nom??'',category?.nom??'',tx.libelle,amount>0)
    if(id==='ignore')continue
    if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(amount<0)monthly[txMonth].expenses+=Math.abs(amount)
@@ -152,7 +155,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   const averageIncome=Object.values(monthly).reduce((sum,m)=>sum+m.income,0)/12
   const averageExpenses=Object.values(monthly).reduce((sum,m)=>sum+m.expenses,0)/12
   return {rows,totals,income,expenses,averageIncome,averageExpenses,averageRemaining:averageIncome-averageExpenses}
- },[transactions,cats,month])
+ },[transactions,cats,investmentAccountIds,month])
  const moneyRows=useMemo(()=>categories.map(c=>({ ...c,items:data.rows[c.id]??[],amount:data.totals[c.id]??0 })).filter(c=>c.items.length),[data])
  const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(month.slice(0,4)),Number(month.slice(5,7))-1,1))
