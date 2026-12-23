@@ -45,7 +45,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    supabase.from('categories_tableau_bord').select('categorie_id,groupe_code,sous_categorie').eq('foyer_id',foyerId)
   ])
   for(const x of [tx,ca,ac,mp])if(x.error)throw x.error
-  const investmentIds=new Set((ac.data??[]).filter(a=>/pea|assurance vie|kraken|trade republic/i.test([a.nom,a.libelle].filter(Boolean).join(' '))).map(a=>a.id))
+  const investmentIds=new Set((ac.data??[]).filter(a=>/pea|assurance vie|kraken|binance|ledger|trade republic|\\bper\\b|investissement|pme|pony/i.test([a.nom,a.libelle].filter(Boolean).join(' '))).map(a=>a.id))
   setTransactions((tx.data??[]) as Tx[]);setCats((ca.data??[]) as Category[]);setInvestmentAccountIds(investmentIds);setDashboardMappings(Object.fromEntries((mp.data??[]).map((x:any)=>[x.categorie_id,{groupe_code:x.groupe_code,sous_categorie:x.sous_categorie??null}])))
   setBusy(false)
  },[foyerId,month])
@@ -80,12 +80,19 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   const grouped:Record<string,Map<string,{label:string;amount:number;count:number;operations:OperationDetail[];categoryId?:string;categoryIds:string[]}>>={}
   for(const id of Object.keys(rows))grouped[id]=new Map()
   let dividendTotal=0,dividendCount=0;const dividendDetails:OperationDetail[]=[]
+  const seenInvestmentTransactions=new Set<string>()
   for(const tx of transactions){
    const amount=Number(tx.montant)||0;if(!amount||(skip.has(tx.id)&&!savingsTransfers.has(tx.id)))continue
    const category=categoryMap.get(tx.categorie_id??'')
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
    const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
    const normalizedLabel=normalize(tx.libelle),normalizedCategory=normalize(categoryName)
+   if(/^dca[- ]?crypto$/.test(normalize(category?.nom??'')))continue
+   if(investmentAccountIds.has(tx.compte_id)){
+    const duplicateKey=[tx.compte_id,tx.date_operation,normalizedLabel,Math.round(amount*100)].join('|')
+    if(seenInvestmentTransactions.has(duplicateKey))continue
+    seenInvestmentTransactions.add(duplicateKey)
+   }
    const txMonth=tx.date_operation.slice(0,7)
    if(!monthly[txMonth])continue
    const incomingSavingsTransfer=amount>0&&(/incoming transfer from/.test(normalizedLabel)||/\b(vir|virement)\b/.test(normalizedLabel))&&/trade republic|traderepu|livret bleu|\bcel\b|epargne/.test(normalizedCategory+' '+normalizedLabel)
@@ -96,7 +103,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     continue
    }
    const childMapping=dashboardMappings[category?.id??''];const parentMapping=dashboardMappings[parent?.id??''];const mappedGroup=childMapping?.groupe_code??parentMapping?.groupe_code??'unassigned'
-   const hasDashboardMapping=!!childMapping||!!parentMapping;const isStockPurchase=investmentAccountIds.has(tx.compte_id)&&(/achat action/.test(normalize(category?.nom??''))||/execution d'ordre|savings plan execution/.test(normalizedLabel));const isAssuranceVieContribution=amount<0&&/assurance vie/.test(normalizedCategory);const isTradeRepublicContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/trade republic|traderepu/.test(normalizedCategory);const id=savingsTransfers.has(tx.id)||isAssuranceVieContribution||isTradeRepublicContribution?'savings':isStockPurchase?'investments':hasDashboardMapping?(mappedGroup==='ignore'?'unassigned':mappedGroup):investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup
+   const hasDashboardMapping=!!childMapping||!!parentMapping;const isStockPurchase=investmentAccountIds.has(tx.compte_id)&&(/achat action/.test(normalize(category?.nom??''))||/execution d'ordre|savings plan execution/.test(normalizedLabel));const isAssuranceVieContribution=amount<0&&/assurance vie/.test(normalizedCategory);const isTradeRepublicContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/trade republic|traderepu/.test(normalizedCategory);const isCryptoContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&(/achat crypto|crypto/.test(normalizedCategory)||/kraken|binance/.test(normalizedLabel));const isPeaContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/(alimentation pea|\\bpea\\b)/.test(normalizedCategory);const isPeaFee=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/(frais pea|compte pea)/.test(normalizedCategory);const id=savingsTransfers.has(tx.id)||isAssuranceVieContribution||isTradeRepublicContribution||isCryptoContribution||isPeaContribution?'savings':isStockPurchase||isPeaFee?'investments':hasDashboardMapping?(mappedGroup==='ignore'?'unassigned':mappedGroup):investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup
    if(id!=='investments'&&amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(id!=='investments'&&amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
