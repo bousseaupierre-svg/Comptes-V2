@@ -19,7 +19,6 @@ const categories=[
  {id:'taxes',label:'Impôts',icon:Receipt},
  {id:'telecom',label:'Télécoms et abonnements',icon:Wifi},
  {id:'savings',label:'Épargne',icon:PiggyBank},
- {id:'investments',label:'Mouvements de placements',icon:ChartNoAxesCombined},
  {id:'exceptional',label:'Exceptionnel',icon:Receipt},
  {id:'property',label:'Immobilier locatif et crédits',icon:House},
  {id:'unassigned',label:'Non affectées',icon:CircleHelp},
@@ -97,13 +96,15 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    if(!monthly[txMonth])continue
    const incomingSavingsTransfer=amount>0&&(/incoming transfer from/.test(normalizedLabel)||/\b(vir|virement)\b/.test(normalizedLabel))&&/trade republic|traderepu|livret bleu|\bcel\b|epargne/.test(normalizedCategory+' '+normalizedLabel)
    if(incomingSavingsTransfer||(isInternalTransfer(tx.libelle,categoryName)&&!savingsTransfers.has(tx.id)))continue
+   // Les opérations internes aux portefeuilles ne participent jamais au budget du foyer.
+   if(investmentAccountIds.has(tx.compte_id))continue
    if(/dividend|dividende/.test(normalizedLabel)){
     monthly[txMonth].income+=amount
     if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
    const childMapping=dashboardMappings[category?.id??''];const parentMapping=dashboardMappings[parent?.id??''];const mappedGroup=childMapping?.groupe_code??parentMapping?.groupe_code??'unassigned'
-   const hasDashboardMapping=!!childMapping||!!parentMapping;const isStockPurchase=investmentAccountIds.has(tx.compte_id)&&(/achat action/.test(normalize(category?.nom??''))||/execution d'ordre|savings plan execution/.test(normalizedLabel));const isAssuranceVieContribution=amount<0&&/assurance vie/.test(normalizedCategory);const isTradeRepublicContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/trade republic|traderepu/.test(normalizedCategory);const isCryptoContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&(/achat crypto|crypto/.test(normalizedCategory)||/kraken|binance/.test(normalizedLabel));const isPeaContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/(alimentation pea|\bpea\b)/.test(normalizedCategory);const isPerContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&(/\bper\b/.test(normalizedCategory)||/\bper\b/.test(normalizedLabel));const isPeaFee=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/(frais pea|compte pea)/.test(normalizedCategory);const isAlternativeInvestmentFlow=/(girardin|pony|pme|fip|elevation immo)/.test(normalizedCategory);const id=savingsTransfers.has(tx.id)||isAssuranceVieContribution||isTradeRepublicContribution||isCryptoContribution||isPeaContribution||isPerContribution?'savings':isStockPurchase||isPeaFee||isAlternativeInvestmentFlow?'investments':hasDashboardMapping?(mappedGroup==='ignore'?'unassigned':mappedGroup):investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup
+   const hasDashboardMapping=!!childMapping||!!parentMapping;const isStockPurchase=investmentAccountIds.has(tx.compte_id)&&(/achat action/.test(normalize(category?.nom??''))||/execution d'ordre|savings plan execution/.test(normalizedLabel));const isAssuranceVieContribution=amount<0&&/assurance vie/.test(normalizedCategory);const isTradeRepublicContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/trade republic|traderepu/.test(normalizedCategory);const isCryptoContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&(/achat crypto|crypto/.test(normalizedCategory)||/kraken|binance/.test(normalizedLabel));const isPeaContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/(alimentation pea|\bpea\b)/.test(normalizedCategory);const isPerContribution=amount<0&&!investmentAccountIds.has(tx.compte_id)&&(/\bper\b/.test(normalizedCategory)||/\bper\b/.test(normalizedLabel));const isPeaFee=amount<0&&!investmentAccountIds.has(tx.compte_id)&&/(frais pea|compte pea)/.test(normalizedCategory);const isAlternativeInvestmentFlow=/(girardin|pony|pme|fip|elevation immo)/.test(normalizedCategory);const id=savingsTransfers.has(tx.id)||isAssuranceVieContribution||isTradeRepublicContribution||isCryptoContribution||isPeaContribution||isPerContribution||isPeaFee||isAlternativeInvestmentFlow||mappedGroup==='investments'?'savings':hasDashboardMapping?(mappedGroup==='ignore'?'unassigned':mappedGroup):'unassigned'
    if(id!=='investments'&&amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(id!=='investments'&&amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
