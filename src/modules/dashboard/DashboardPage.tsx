@@ -102,7 +102,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    if(txMonth!==month)continue
    const originalSubLabel=savingsTransfers.has(tx.id)?'Virements vers placements':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
    const subLabel=childMapping?.sous_categorie?.trim()||originalSubLabel
-   const customSubcategory=childMapping?.sous_categorie?.trim();const key=customSubcategory?'custom-'+normalize(subLabel):(category?.id??('synthetic-'+normalize(originalSubLabel)))
+   const customSubcategory=childMapping?.sous_categorie?.trim();const key=id==='unassigned'?(customSubcategory?'custom-'+normalize(subLabel):(category?.id??('synthetic-'+normalize(originalSubLabel)))):'label-'+normalize(subLabel)
    const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[],categoryId:category?.id,categoryIds:[]}
    bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});if(category?.id&&!bucket.categoryIds.includes(category.id))bucket.categoryIds.push(category.id);grouped[id].set(key,bucket)
   }
