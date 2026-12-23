@@ -27,7 +27,7 @@ function normalize(s:string){return s.toLocaleLowerCase('fr').normalize('NFD').r
 function isInternalTransfer(label:string,categoryName:string){
  const s=normalize(label),c=normalize(categoryName)
  if(/virement credit|virement debit|alimentation compte|^epargne$|^cc$/.test(c))return true
- if(/\b(virement|transfert|transfer)\b/.test(s)||/^vir(?:\s|$)/.test(s))return true
+ if(/\b(virement|transfert|transfer)\b/.test(s))return true
  if(/\b(credit lb|debit lb|debit cc|credit cc)\b/.test(s))return true
  return false
 }
