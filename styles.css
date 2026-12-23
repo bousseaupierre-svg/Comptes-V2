@@ -445,3 +445,14 @@ html,body,#root{max-width:100%;overflow-x:clip}
 @media(max-width:650px){.dashboard-category-mapping-row{grid-template-columns:minmax(0,1fr);gap:7px;padding:10px}.dashboard-category-mapping-row select{min-height:36px}}
 
 .dashboard-category-search{display:flex;flex-direction:column;gap:6px;max-width:520px;margin-top:16px;font-size:12px;font-weight:700;color:var(--text,#26364d)}.dashboard-category-search input{width:100%;min-height:38px;padding:8px 11px;border:1px solid var(--border,#dbe1e8);border-radius:8px;background:var(--surface,#fff);color:inherit;font-weight:400}
+
+/* Édition des catégories du tableau de bord */
+.budget-category-editor-footer{display:grid;gap:12px;margin:18px 0 28px}
+.budget-edit-toggle{width:100%;min-height:42px;font-size:12px}
+.budget-editable-line{outline:1px dashed #91a8c4;outline-offset:-2px;border-radius:7px;padding:9px 8px}
+.budget-editable-line:hover{background:#edf3fc}
+.budget-edit-panel{display:grid;gap:10px;padding:15px;border:1px solid var(--border,#e5e7eb);border-radius:12px;background:var(--surface,#fff)}
+.budget-edit-panel>strong{font-size:13px;color:var(--text,#334155)}
+.budget-edit-panel label{display:grid;gap:5px;font-size:11px;font-weight:700;color:var(--muted,#64748b)}
+.budget-edit-panel input,.budget-edit-panel select{width:100%;min-height:40px;border:1px solid #dce3ec;border-radius:8px;background:#fff;padding:0 10px;color:#334155;font:inherit;font-size:12px}
+.budget-edit-panel>div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
