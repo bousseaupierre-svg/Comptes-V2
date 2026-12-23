@@ -5,7 +5,7 @@ import {supabase} from '../../../supabase'
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
 type Category={id:string;nom:string;categorie_parent_id:string|null;type:string}
 type OperationDetail={date:string;label:string;amount:number}
-type Row={id:string;label:string;amount:number;source:'transaction';detail?:string;operations?:OperationDetail[]}
+type Row={id:string;label:string;amount:number;source:'transaction';categoryId?:string;detail?:string;operations?:OperationDetail[]}
 const euro=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const localMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const categories=[
@@ -33,7 +33,7 @@ function isInternalTransfer(label:string,categoryName:string){
  return false
 }
 export default function DashboardPage({foyerId}:{foyerId:string}){
- const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[expandedSubcategories,setExpandedSubcategories]=useState<Set<string>>(()=>new Set()),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[investmentAccountIds,setInvestmentAccountIds]=useState<Set<string>>(()=>new Set()),[dashboardMappings,setDashboardMappings]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [month,setMonth]=useState(localMonth),[collapsed,setCollapsed]=useState<Set<string>>(()=>new Set(categories.map(c=>c.id))),[expandedSubcategories,setExpandedSubcategories]=useState<Set<string>>(()=>new Set()),[transactions,setTransactions]=useState<Tx[]>([]),[cats,setCats]=useState<Category[]>([]),[investmentAccountIds,setInvestmentAccountIds]=useState<Set<string>>(()=>new Set()),[dashboardMappings,setDashboardMappings]=useState<Record<string,{groupe_code:string;sous_categorie:string|null}>>({}),[editMode,setEditMode]=useState(false),[selectedEdit,setSelectedEdit]=useState<Row|null>(null),[editGroup,setEditGroup]=useState('unassigned'),[editSubcategory,setEditSubcategory]=useState(''),[savingMapping,setSavingMapping]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const load=useCallback(async()=>{
   if(!supabase)return
   setBusy(true);setError('')
@@ -42,11 +42,11 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant,categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
    supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null),
    supabase.from('comptes').select('id,nom,libelle').eq('foyer_id',foyerId).is('archived_at',null),
-   supabase.from('categories_tableau_bord').select('categorie_id,groupe_code').eq('foyer_id',foyerId)
+   supabase.from('categories_tableau_bord').select('categorie_id,groupe_code,sous_categorie').eq('foyer_id',foyerId)
   ])
   for(const x of [tx,ca,ac,mp])if(x.error)throw x.error
   const investmentIds=new Set((ac.data??[]).filter(a=>/pea|assurance vie|kraken|trade republic/i.test([a.nom,a.libelle].filter(Boolean).join(' '))).map(a=>a.id))
-  setTransactions((tx.data??[]) as Tx[]);setCats((ca.data??[]) as Category[]);setInvestmentAccountIds(investmentIds);setDashboardMappings(Object.fromEntries((mp.data??[]).map((x:any)=>[x.categorie_id,x.groupe_code])))
+  setTransactions((tx.data??[]) as Tx[]);setCats((ca.data??[]) as Category[]);setInvestmentAccountIds(investmentIds);setDashboardMappings(Object.fromEntries((mp.data??[]).map((x:any)=>[x.categorie_id,{groupe_code:x.groupe_code,sous_categorie:x.sous_categorie??null}])))
   setBusy(false)
  },[foyerId,month])
  useEffect(()=>{void load().catch(e=>{setError(e instanceof Error?e.message:'Chargement impossible');setBusy(false)})},[load])
@@ -95,18 +95,19 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(txMonth===month){dividendTotal+=amount;dividendCount++;dividendDetails.push({date:tx.date_operation,label:tx.libelle,amount})}
     continue
    }
-   const childGroup=dashboardMappings[category?.id??''];const mappedGroup=childGroup&&childGroup!=='unassigned'?childGroup:dashboardMappings[parent?.id??'']??childGroup??'unassigned'
+   const childMapping=dashboardMappings[category?.id??''];const parentMapping=dashboardMappings[parent?.id??''];const mappedGroup=childMapping?.groupe_code??parentMapping?.groupe_code??'unassigned'
    const id=savingsTransfers.has(tx.id)?'savings':investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup==='ignore'?'unassigned':mappedGroup
    if(id!=='investments'&&amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(id!=='investments'&&amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
-   const subLabel=savingsTransfers.has(tx.id)?'Virements vers placements':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
-   const key=normalize(subLabel)
-   const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[]}
+   const originalSubLabel=savingsTransfers.has(tx.id)?'Virements vers placements':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
+   const subLabel=childMapping?.sous_categorie?.trim()||originalSubLabel
+   const key=category?.id??('synthetic-'+normalize(originalSubLabel))
+   const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[],categoryId:category?.id}
    bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});grouped[id].set(key,bucket)
   }
   for(const id of Object.keys(grouped)){
-   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,detail:b.count+' opération'+(b.count>1?'s':''),operations:b.operations.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
+   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,categoryId:(b as any).categoryId,detail:b.count+' opération'+(b.count>1?'s':''),operations:b.operations.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
   }
   if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':''),operations:dividendDetails.sort((a,b)=>b.date.localeCompare(a.date))})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
@@ -120,6 +121,8 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(month.slice(0,4)),Number(month.slice(5,7))-1,1))
  const changeMonth=(delta:number)=>{const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+delta,1);setMonth(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
+ const startEdit=(item:Row)=>{if(!item.categoryId)return;const mapping=dashboardMappings[item.categoryId];setSelectedEdit(item);setEditGroup(mapping?.groupe_code??'unassigned');setEditSubcategory(mapping?.sous_categorie??item.label)}
+ const saveEdit=async()=>{if(!selectedEdit?.categoryId||!supabase)return;setSavingMapping(true);setError('');const result=await supabase.from('categories_tableau_bord').upsert({foyer_id:foyerId,categorie_id:selectedEdit.categoryId,groupe_code:editGroup,sous_categorie:editSubcategory.trim()||null,updated_at:new Date().toISOString()},{onConflict:'foyer_id,categorie_id'});setSavingMapping(false);if(result.error){setError(result.error.message);return}setDashboardMappings(previous=>({...previous,[selectedEdit.categoryId!]:{groupe_code:editGroup,sous_categorie:editSubcategory.trim()||null}}));setSelectedEdit(null)}
  return <div className="module-page dashboard-budget">
   <div className="page-heading"><div><span className="eyebrow">VOTRE BUDGET FAMILIAL</span><h1>Tableau de bord</h1><p className="muted">Synthèse calculée exclusivement à partir des opérations importées.</p></div><button className="icon-btn" onClick={()=>void load()} aria-label="Actualiser"><RefreshCw size={17}/></button></div>
   <div className="budget-month"><button className="icon-btn" onClick={()=>changeMonth(-1)} aria-label="Mois précédent"><ChevronLeft size={17}/></button><strong>{monthLabel}</strong><button className="icon-btn" onClick={()=>changeMonth(1)} aria-label="Mois suivant"><ChevronRight size={17}/></button><button className="secondary-action" onClick={()=>setMonth(localMonth())}>Mois actuel</button></div>
@@ -131,8 +134,9 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     <article className="budget-kpi remaining"><span>RESTE À VIVRE</span><strong>{euro(data.income-data.expenses)}</strong><small>{(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} % disponible</small><small className="budget-kpi-average">Moyenne 12 mois : {euro(data.averageRemaining)} / mois</small></article>
    </section>
    <section className="budget-bar-card"><div className="budget-bar"><span style={{width:ratio+'%'}}/></div><div><span>Dépenses : {euro(data.expenses)} ({ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span><span>Reste à vivre : {euro(data.income-data.expenses)} ({(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span></div></section>
-   <section className="budget-grid"><div className="budget-operation-count">{operationCount} opérations prises en compte · hors transferts internes</div>{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong><button type="button" className="budget-toggle" aria-expanded={!collapsed.has(group.id)} aria-controls={'budget-subcategories-'+group.id} aria-label={(collapsed.has(group.id)?'Afficher':'Masquer')+' les sous-catégories de '+group.label} onClick={()=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(group.id))next.delete(group.id);else next.add(group.id);return next})}>{collapsed.has(group.id)?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></div></header>{!collapsed.has(group.id)&&<div id={'budget-subcategories-'+group.id}>{group.items.map(item=><div className="budget-subcategory-wrap" key={item.id}><button type="button" className="budget-line budget-subcategory" aria-expanded={expandedSubcategories.has(item.id)} onClick={()=>setExpandedSubcategories(previous=>{const next=new Set(previous);if(next.has(item.id))next.delete(item.id);else next.add(item.id);return next})}><span>{item.label}<small>{item.detail} · Voir le détail</small></span><b>{euro(Math.abs(item.amount))}</b></button>{expandedSubcategories.has(item.id)&&<div className="budget-operation-list">{(item.operations??[]).map((op,index)=><div className="budget-operation" key={item.id+'-'+op.date+'-'+index}><span><small>{new Intl.DateTimeFormat('fr-FR').format(new Date(op.date+'T12:00:00'))}</small>{op.label}</span><b>{euro(Math.abs(op.amount))}</b></div>)}</div>}</div>)}</div>}</article>})}</section>
+   <section className="budget-grid"><div className="budget-operation-count">{operationCount} opérations prises en compte · hors transferts internes</div>{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong><button type="button" className="budget-toggle" aria-expanded={!collapsed.has(group.id)} aria-controls={'budget-subcategories-'+group.id} aria-label={(collapsed.has(group.id)?'Afficher':'Masquer')+' les sous-catégories de '+group.label} onClick={()=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(group.id))next.delete(group.id);else next.add(group.id);return next})}>{collapsed.has(group.id)?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></div></header>{!collapsed.has(group.id)&&<div id={'budget-subcategories-'+group.id}>{group.items.map(item=><div className="budget-subcategory-wrap" key={item.id}><button type="button" className={'budget-line budget-subcategory '+(editMode&&item.categoryId?'budget-editable-line':'')} aria-expanded={!editMode&&expandedSubcategories.has(item.id)} onClick={()=>{if(editMode){startEdit(item);return}setExpandedSubcategories(previous=>{const next=new Set(previous);if(next.has(item.id))next.delete(item.id);else next.add(item.id);return next})}}><span>{item.label}<small>{editMode?(item.categoryId?'Cliquer pour modifier la catégorie':'Modification indisponible pour cette ligne'):item.detail+' · Voir le détail'}</small></span><b>{euro(Math.abs(item.amount))}</b></button>{!editMode&&expandedSubcategories.has(item.id)&&<div className="budget-operation-list">{(item.operations??[]).map((op,index)=><div className="budget-operation" key={item.id+'-'+op.date+'-'+index}><span><small>{new Intl.DateTimeFormat('fr-FR').format(new Date(op.date+'T12:00:00'))}</small>{op.label}</span><b>{euro(Math.abs(op.amount))}</b></div>)}</div>}</div>)}</div>}</article>})}</section>
    <section className="budget-bottom"><div><b>RESTE À VIVRE : {euro(data.income-data.expenses)} / mois</b><span>Calculé uniquement sur les opérations importées du mois.</span></div></section>
   </>}
+  <div className="budget-category-editor-footer">{selectedEdit&&editMode&&<div className="budget-edit-panel"><strong>Modifier « {selectedEdit.label} »</strong><label>Catégorie du tableau de bord<select value={editGroup} onChange={e=>setEditGroup(e.target.value)}>{categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label><label>Sous-catégorie<input value={editSubcategory} onChange={e=>setEditSubcategory(e.target.value)} placeholder="Nom de la sous-catégorie"/></label><div><button type="button" className="secondary-action" onClick={()=>setSelectedEdit(null)}>Annuler</button><button type="button" className="primary-action" disabled={savingMapping} onClick={()=>void saveEdit()}>{savingMapping?'Enregistrement…':'Enregistrer'}</button></div></div>}<button type="button" className="secondary-action budget-edit-toggle" onClick={()=>{if(editMode){setEditMode(false);setSelectedEdit(null)}else{setEditMode(true);setCollapsed(new Set())}}}>{editMode?'Fin modification':'Modifier les catégories'}</button></div>
  </div>
 }
