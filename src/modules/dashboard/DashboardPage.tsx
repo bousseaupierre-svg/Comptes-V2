@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
-import {RefreshCw,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp,PiggyBank,CircleHelp} from 'lucide-react'
+import {RefreshCw,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp,PiggyBank,CircleHelp,ChartNoAxesCombined} from 'lucide-react'
 import {supabase} from '../../../supabase'
 
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
@@ -19,6 +19,7 @@ const categories=[
  {id:'taxes',label:'Impôts',icon:Receipt},
  {id:'telecom',label:'Télécoms et abonnements',icon:Wifi},
  {id:'savings',label:'Épargne',icon:PiggyBank},
+ {id:'investments',label:'Mouvements de placements',icon:ChartNoAxesCombined},
  {id:'exceptional',label:'Exceptionnel',icon:Receipt},
  {id:'property',label:'Immobilier locatif et crédits',icon:House},
  {id:'unassigned',label:'Non affectées',icon:CircleHelp},
@@ -80,7 +81,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   for(const id of Object.keys(rows))grouped[id]=new Map()
   let dividendTotal=0,dividendCount=0;const dividendDetails:OperationDetail[]=[]
   for(const tx of transactions){
-   const amount=Number(tx.montant)||0;if(!amount||investmentAccountIds.has(tx.compte_id)||(skip.has(tx.id)&&!savingsTransfers.has(tx.id)))continue
+   const amount=Number(tx.montant)||0;if(!amount||(skip.has(tx.id)&&!savingsTransfers.has(tx.id)))continue
    const category=categoryMap.get(tx.categorie_id??'')
    const parent=category?.categorie_parent_id?categoryMap.get(category.categorie_parent_id):category
    const categoryName=[parent?.nom,category?.nom].filter(Boolean).join(' ')
@@ -95,10 +96,9 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     continue
    }
    const childGroup=dashboardMappings[category?.id??''];const mappedGroup=childGroup&&childGroup!=='unassigned'?childGroup:dashboardMappings[parent?.id??'']??childGroup??'unassigned'
-   const id=savingsTransfers.has(tx.id)?'savings':mappedGroup
-   if(id==='ignore')continue
-   if(amount>0&&id==='revenues')monthly[txMonth].income+=amount
-   else if(amount<0)monthly[txMonth].expenses+=Math.abs(amount)
+   const id=savingsTransfers.has(tx.id)?'savings':investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup==='ignore'?'unassigned':mappedGroup
+   if(id!=='investments'&&amount>0&&id==='revenues')monthly[txMonth].income+=amount
+   else if(id!=='investments'&&amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
    const subLabel=savingsTransfers.has(tx.id)?'Virements vers placements':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
    const key=normalize(subLabel)
@@ -116,6 +116,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
   return {rows,totals,income,expenses,averageIncome,averageExpenses,averageRemaining:averageIncome-averageExpenses}
  },[transactions,cats,investmentAccountIds,dashboardMappings,month])
  const moneyRows=useMemo(()=>categories.map(c=>({ ...c,items:data.rows[c.id]??[],amount:data.totals[c.id]??0 })).filter(c=>c.items.length),[data])
+ const operationCount=moneyRows.reduce((total,group)=>total+group.items.reduce((count,item)=>count+Number((item.detail??'0').split(' ')[0]),0),0)
  const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(month.slice(0,4)),Number(month.slice(5,7))-1,1))
  const changeMonth=(delta:number)=>{const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+delta,1);setMonth(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
@@ -130,7 +131,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     <article className="budget-kpi remaining"><span>RESTE À VIVRE</span><strong>{euro(data.income-data.expenses)}</strong><small>{(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} % disponible</small><small className="budget-kpi-average">Moyenne 12 mois : {euro(data.averageRemaining)} / mois</small></article>
    </section>
    <section className="budget-bar-card"><div className="budget-bar"><span style={{width:ratio+'%'}}/></div><div><span>Dépenses : {euro(data.expenses)} ({ratio.toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span><span>Reste à vivre : {euro(data.income-data.expenses)} ({(100-ratio).toLocaleString('fr-FR',{maximumFractionDigits:1})} %)</span></div></section>
-   <section className="budget-grid">{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong><button type="button" className="budget-toggle" aria-expanded={!collapsed.has(group.id)} aria-controls={'budget-subcategories-'+group.id} aria-label={(collapsed.has(group.id)?'Afficher':'Masquer')+' les sous-catégories de '+group.label} onClick={()=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(group.id))next.delete(group.id);else next.add(group.id);return next})}>{collapsed.has(group.id)?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></div></header>{!collapsed.has(group.id)&&<div id={'budget-subcategories-'+group.id}>{group.items.map(item=><div className="budget-subcategory-wrap" key={item.id}><button type="button" className="budget-line budget-subcategory" aria-expanded={expandedSubcategories.has(item.id)} onClick={()=>setExpandedSubcategories(previous=>{const next=new Set(previous);if(next.has(item.id))next.delete(item.id);else next.add(item.id);return next})}><span>{item.label}<small>{item.detail} · Voir le détail</small></span><b>{euro(Math.abs(item.amount))}</b></button>{expandedSubcategories.has(item.id)&&<div className="budget-operation-list">{(item.operations??[]).map((op,index)=><div className="budget-operation" key={item.id+'-'+op.date+'-'+index}><span><small>{new Intl.DateTimeFormat('fr-FR').format(new Date(op.date+'T12:00:00'))}</small>{op.label}</span><b>{euro(Math.abs(op.amount))}</b></div>)}</div>}</div>)}</div>}</article>})}</section>
+   <section className="budget-grid"><div className="budget-operation-count">{operationCount} opérations prises en compte · hors transferts internes</div>{moneyRows.map(group=>{const Icon=group.icon;return <article className={'budget-category '+(group.id==='revenues'?'budget-income-category':'')} key={group.id}><header><span><Icon size={16}/>{group.label}</span><div className="budget-category-total"><small>{group.items.reduce((n,item)=>n+Number((item.detail??'0').split(' ')[0]),0)} opérations</small><strong>{euro(group.amount)}</strong><button type="button" className="budget-toggle" aria-expanded={!collapsed.has(group.id)} aria-controls={'budget-subcategories-'+group.id} aria-label={(collapsed.has(group.id)?'Afficher':'Masquer')+' les sous-catégories de '+group.label} onClick={()=>setCollapsed(previous=>{const next=new Set(previous);if(next.has(group.id))next.delete(group.id);else next.add(group.id);return next})}>{collapsed.has(group.id)?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></div></header>{!collapsed.has(group.id)&&<div id={'budget-subcategories-'+group.id}>{group.items.map(item=><div className="budget-subcategory-wrap" key={item.id}><button type="button" className="budget-line budget-subcategory" aria-expanded={expandedSubcategories.has(item.id)} onClick={()=>setExpandedSubcategories(previous=>{const next=new Set(previous);if(next.has(item.id))next.delete(item.id);else next.add(item.id);return next})}><span>{item.label}<small>{item.detail} · Voir le détail</small></span><b>{euro(Math.abs(item.amount))}</b></button>{expandedSubcategories.has(item.id)&&<div className="budget-operation-list">{(item.operations??[]).map((op,index)=><div className="budget-operation" key={item.id+'-'+op.date+'-'+index}><span><small>{new Intl.DateTimeFormat('fr-FR').format(new Date(op.date+'T12:00:00'))}</small>{op.label}</span><b>{euro(Math.abs(op.amount))}</b></div>)}</div>}</div>)}</div>}</article>})}</section>
    <section className="budget-bottom"><div><b>RESTE À VIVRE : {euro(data.income-data.expenses)} / mois</b><span>Calculé uniquement sur les opérations importées du mois.</span></div></section>
   </>}
  </div>
