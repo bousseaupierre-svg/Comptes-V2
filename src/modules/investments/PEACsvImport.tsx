@@ -174,7 +174,7 @@ export default function PEACsvImport({ foyerId, userId, account, onImported }: {
   }
 
   return <section className="surface">
-    <div className="surface-heading"><div><h2>Importer le portefeuille PEA</h2><p>Import CSV de l’export PEA (ISIN, quantité, cours, prix de revient et valorisation). Aucune opération bancaire n’est créée ; chaque import constitue une photographie datée.</p></div></div>
+    <div className="surface-heading"><div><h2>Importer le portefeuille PEA</h2></div></div>
     <div className="module-form-grid">
       <label>Fichier CSV<input type="file" accept=".csv,text/csv,.txt,text/plain" onChange={e => void onFile(e.target.files?.[0])}/></label>
       <label>Date de valorisation<input type="date" value={date} onChange={e => setDate(e.target.value)} required/></label>
