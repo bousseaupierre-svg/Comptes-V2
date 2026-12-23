@@ -5,7 +5,7 @@ import {supabase} from '../../../supabase'
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
 type Category={id:string;nom:string;categorie_parent_id:string|null;type:string}
 type OperationDetail={date:string;label:string;amount:number}
-type Row={id:string;label:string;amount:number;source:'transaction';categoryId?:string;detail?:string;operations?:OperationDetail[]}
+type Row={id:string;label:string;amount:number;source:'transaction';categoryId?:string;categoryIds?:string[];detail?:string;operations?:OperationDetail[]}
 const euro=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const localMonth=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const categories=[
@@ -96,18 +96,18 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     continue
    }
    const childMapping=dashboardMappings[category?.id??''];const parentMapping=dashboardMappings[parent?.id??''];const mappedGroup=childMapping?.groupe_code??parentMapping?.groupe_code??'unassigned'
-   const id=savingsTransfers.has(tx.id)?'savings':investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup==='ignore'?'unassigned':mappedGroup
+   const hasDashboardMapping=!!childMapping||!!parentMapping;const id=savingsTransfers.has(tx.id)?'savings':hasDashboardMapping?(mappedGroup==='ignore'?'unassigned':mappedGroup):investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup
    if(id!=='investments'&&amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(id!=='investments'&&amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
    const originalSubLabel=savingsTransfers.has(tx.id)?'Virements vers placements':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
    const subLabel=childMapping?.sous_categorie?.trim()||originalSubLabel
-   const key=category?.id??('synthetic-'+normalize(originalSubLabel))
-   const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[],categoryId:category?.id}
-   bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});grouped[id].set(key,bucket)
+   const customSubcategory=childMapping?.sous_categorie?.trim();const key=customSubcategory?'custom-'+normalize(subLabel):(category?.id??('synthetic-'+normalize(originalSubLabel)))
+   const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[],categoryId:category?.id,categoryIds:[]}
+   bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});if(category?.id&&!bucket.categoryIds.includes(category.id))bucket.categoryIds.push(category.id);grouped[id].set(key,bucket)
   }
   for(const id of Object.keys(grouped)){
-   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,categoryId:b.categoryId,detail:b.count+' opération'+(b.count>1?'s':''),operations:b.operations.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
+   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,categoryId:b.categoryId,categoryIds:b.categoryIds,detail:b.count+' opération'+(b.count>1?'s':''),operations:b.operations.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
   }
   if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':''),operations:dividendDetails.sort((a,b)=>b.date.localeCompare(a.date))})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
@@ -121,8 +121,8 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  const ratio=data.income>0?Math.min(100,data.expenses/data.income*100):0
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(month.slice(0,4)),Number(month.slice(5,7))-1,1))
  const changeMonth=(delta:number)=>{const [y,m]=month.split('-').map(Number),d=new Date(y,m-1+delta,1);setMonth(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
- const startEdit=(item:Row)=>{if(!item.categoryId)return;const mapping=dashboardMappings[item.categoryId];setSelectedEdit(item);setEditGroup(mapping?.groupe_code??'unassigned');setEditSubcategory(mapping?.sous_categorie??item.label)}
- const saveEdit=async()=>{if(!selectedEdit?.categoryId||!supabase)return;setSavingMapping(true);setError('');const result=await supabase.from('categories_tableau_bord').upsert({foyer_id:foyerId,categorie_id:selectedEdit.categoryId,groupe_code:editGroup,sous_categorie:editSubcategory.trim()||null,updated_at:new Date().toISOString()},{onConflict:'foyer_id,categorie_id'});setSavingMapping(false);if(result.error){setError(result.error.message);return}setDashboardMappings(previous=>({...previous,[selectedEdit.categoryId!]:{groupe_code:editGroup,sous_categorie:editSubcategory.trim()||null}}));setSelectedEdit(null)}
+ const startEdit=(item:Row)=>{const ids=item.categoryIds?.length?item.categoryIds:(item.categoryId?[item.categoryId]:[]);if(!ids.length)return;const mapping=dashboardMappings[ids[0]];setSelectedEdit(item);setEditGroup(mapping?.groupe_code??'unassigned');setEditSubcategory(mapping?.sous_categorie??item.label)}
+ const saveEdit=async()=>{const ids=selectedEdit?.categoryIds?.length?selectedEdit.categoryIds:(selectedEdit?.categoryId?[selectedEdit.categoryId]:[]);if(!ids.length||!supabase)return;setSavingMapping(true);setError('');const mapping={groupe_code:editGroup,sous_categorie:editSubcategory.trim()||null};const result=await supabase.from('categories_tableau_bord').upsert(ids.map(categorie_id=>({foyer_id:foyerId,categorie_id,...mapping,updated_at:new Date().toISOString()})),{onConflict:'foyer_id,categorie_id'});setSavingMapping(false);if(result.error){setError(result.error.message);return}setDashboardMappings(previous=>({...previous,...Object.fromEntries(ids.map(id=>[id,mapping]))}));setSelectedEdit(null)}
  return <div className="module-page dashboard-budget">
   <div className="page-heading"><div><span className="eyebrow">VOTRE BUDGET FAMILIAL</span><h1>Tableau de bord</h1><p className="muted">Synthèse calculée exclusivement à partir des opérations importées.</p></div><button className="icon-btn" onClick={()=>void load()} aria-label="Actualiser"><RefreshCw size={17}/></button></div>
   <div className="budget-month"><button className="icon-btn" onClick={()=>changeMonth(-1)} aria-label="Mois précédent"><ChevronLeft size={17}/></button><strong>{monthLabel}</strong><button className="icon-btn" onClick={()=>changeMonth(1)} aria-label="Mois suivant"><ChevronRight size={17}/></button><button className="secondary-action" onClick={()=>setMonth(localMonth())}>Mois actuel</button></div>
