@@ -456,3 +456,10 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .budget-edit-panel label{display:grid;gap:5px;font-size:11px;font-weight:700;color:var(--muted,#64748b)}
 .budget-edit-panel input,.budget-edit-panel select{width:100%;min-height:40px;border:1px solid #dce3ec;border-radius:8px;background:#fff;padding:0 10px;color:#334155;font:inherit;font-size:12px}
 .budget-edit-panel>div{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+
+/* Fenêtre modale d’édition des catégories */
+.budget-edit-modal-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.48);backdrop-filter:blur(3px)}
+.budget-edit-modal{width:min(100%,440px);max-height:min(85vh,620px);overflow:auto;box-shadow:0 24px 70px rgba(15,23,42,.24);padding:20px;background:var(--surface,#fff)}
+.budget-edit-modal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.budget-edit-close{width:32px;height:32px;border:0;border-radius:50%;background:#f1f5f9;color:#475569;font-size:23px;line-height:1;cursor:pointer}
+.budget-edit-modal-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:8px}
