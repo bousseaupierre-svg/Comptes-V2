@@ -49,7 +49,7 @@ export default function LoansPage({foyerId}:{foyerId:string}){
  const monthly=loans.reduce((s,l)=>s+(Number(latest.get(l.id)?.montant_mensualite??l.monthly_note)||0)*shareFor(l)/100,0)
  const shown=selected==='all'?loans:loans.filter(l=>l.bien_id===selected)
  return <div className="module-page">
-  <div className="page-heading"><div><span className="eyebrow">FINANCEMENT IMMOBILIER</span><h1>Prêts</h1><p className="muted">Capital restant dû à partir des échéances passées et des données des fiches de biens.</p></div><button className="icon-btn" onClick={()=>void load()} aria-label="Actualiser"><RefreshCw size={16}/></button></div>
+  <div className="page-heading"><div><span className="eyebrow">FINANCEMENT IMMOBILIER</span><h1>Prêts</h1></div><button className="icon-btn" onClick={()=>void load()} aria-label="Actualiser"><RefreshCw size={16}/></button></div>
   <section className="metrics-grid"><article className="metric-card"><div className="metric-icon blue"><Landmark size={18}/></div><span className="metric-label">Capital restant dû</span><strong className="metric-value">{eur(total)}</strong><small>Dernière échéance passée ou CRD de la fiche</small></article><article className="metric-card"><span className="metric-label">Mensualités</span><strong className="metric-value">{eur(monthly)}</strong><small>Mensualités connues, échéancier ou fiche</small></article></section>
   <section className="surface"><div className="operations-toolbar"><label>Bien immobilier<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="all">Tous les biens</option>{Object.entries(names).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></label></div>
    {error&&<div className="error-box">{error}</div>}
