@@ -94,7 +94,7 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
   }
 
   return <div className="module-page">
-    <div className="page-heading"><div><span className="eyebrow">ÉPARGNE & INVESTISSEMENTS</span><h1>Assurance-vie {account.nom.replace(/^Assurance vie\\s*/i, '')}</h1><p className="muted">Historique des valorisations importées depuis les relevés CSV.</p></div><div className="row"><button className="secondary-action" onClick={() => void load()}><RefreshCw size={15}/> Actualiser</button><button className="primary-action" onClick={() => onTabChange('import-av')}><FileUp size={15}/> Importer un CSV</button></div></div>
+    <div className="page-heading"><div><span className="eyebrow">ÉPARGNE & INVESTISSEMENTS</span><h1>Assurance-vie {account.nom.replace(/^Assurance vie\\s*/i, '')}</h1></div><div className="row"><button className="secondary-action" onClick={() => void load()}><RefreshCw size={15}/> Actualiser</button><button className="primary-action" onClick={() => onTabChange('import-av')}><FileUp size={15}/> Importer un CSV</button></div></div>
     {navigation}
     <div className="operations-month-navigation"><button type="button" className="icon-btn" aria-label="Mois précédent" onClick={() => changeMonth(-1)}><ChevronLeft size={18}/></button><strong>{monthLabel}</strong><button type="button" className="icon-btn" aria-label="Mois suivant" onClick={() => changeMonth(1)}><ChevronRight size={18}/></button></div>
     {error && <div className="error-box">{error}</div>}
