@@ -96,11 +96,11 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     continue
    }
    const childMapping=dashboardMappings[category?.id??''];const parentMapping=dashboardMappings[parent?.id??''];const mappedGroup=childMapping?.groupe_code??parentMapping?.groupe_code??'unassigned'
-   const hasDashboardMapping=!!childMapping||!!parentMapping;const id=savingsTransfers.has(tx.id)?'savings':hasDashboardMapping?(mappedGroup==='ignore'?'unassigned':mappedGroup):investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup
+   const hasDashboardMapping=!!childMapping||!!parentMapping;const isStockPurchase=investmentAccountIds.has(tx.compte_id)&&(/achat action/.test(normalize(category?.nom??''))||/execution d'ordre|savings plan execution/.test(normalizedLabel));const id=savingsTransfers.has(tx.id)?'savings':isStockPurchase?'investments':hasDashboardMapping?(mappedGroup==='ignore'?'unassigned':mappedGroup):investmentAccountIds.has(tx.compte_id)?'investments':mappedGroup
    if(id!=='investments'&&amount>0&&id==='revenues')monthly[txMonth].income+=amount
    else if(id!=='investments'&&amount<0)monthly[txMonth].expenses+=Math.abs(amount)
    if(txMonth!==month)continue
-   const originalSubLabel=savingsTransfers.has(tx.id)?'Virements vers placements':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
+   const originalSubLabel=savingsTransfers.has(tx.id)?'Virements vers placements':isStockPurchase?'Achats d’actions':(category?.categorie_parent_id?category.nom:(category?.nom??'Opérations sans catégorie'))
    const subLabel=childMapping?.sous_categorie?.trim()||originalSubLabel
    const customSubcategory=childMapping?.sous_categorie?.trim();const key=id==='unassigned'?(customSubcategory?'custom-'+normalize(subLabel):(category?.id??('synthetic-'+normalize(originalSubLabel)))):'label-'+normalize(subLabel)
    const bucket=grouped[id].get(key)??{label:subLabel,amount:0,count:0,operations:[],categoryId:category?.id,categoryIds:[]}
