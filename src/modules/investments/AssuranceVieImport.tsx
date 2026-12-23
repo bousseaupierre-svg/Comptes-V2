@@ -152,7 +152,7 @@ export default function AssuranceVieImport({ foyerId, userId, accounts }: { foye
   }
 
   return <section className="surface">
-    <div className="surface-heading"><div><h2>Importer une assurance-vie</h2><p>Import CSV d’un relevé de supports, sans créer de mouvements bancaires. Une photographie complète est enregistrée à la date choisie.</p></div></div>
+    <div className="surface-heading"><div><h2>Importer une assurance-vie</h2></div></div>
     <div className="module-form-grid">
       <label>Fichier CSV<input type="file" accept=".csv,text/csv,.txt,text/plain" onChange={e => void onFile(e.target.files?.[0])}/></label>
       <label>Date de valorisation<input type="date" value={date} onChange={e => setDate(e.target.value)} required/></label>
