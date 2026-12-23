@@ -77,7 +77,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(savingsDestination(incoming)){savingsTransfers.add(outgoing.id);skip.add(incoming.id)}else{skip.add(a.id);skip.add(b.id)}
    }
   }
-  const grouped:Record<string,Map<string,{label:string;amount:number;count:number;operations:OperationDetail[];categoryId?:string}>>={}
+  const grouped:Record<string,Map<string,{label:string;amount:number;count:number;operations:OperationDetail[];categoryId?:string;categoryIds:string[]}>>={}
   for(const id of Object.keys(rows))grouped[id]=new Map()
   let dividendTotal=0,dividendCount=0;const dividendDetails:OperationDetail[]=[]
   for(const tx of transactions){
