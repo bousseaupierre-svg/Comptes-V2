@@ -77,7 +77,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
     if(savingsDestination(incoming)){savingsTransfers.add(outgoing.id);skip.add(incoming.id)}else{skip.add(a.id);skip.add(b.id)}
    }
   }
-  const grouped:Record<string,Map<string,{label:string;amount:number;count:number;operations:OperationDetail[]}>>={}
+  const grouped:Record<string,Map<string,{label:string;amount:number;count:number;operations:OperationDetail[];categoryId?:string}>>={}
   for(const id of Object.keys(rows))grouped[id]=new Map()
   let dividendTotal=0,dividendCount=0;const dividendDetails:OperationDetail[]=[]
   for(const tx of transactions){
@@ -107,7 +107,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
    bucket.amount+=amount;bucket.count++;bucket.operations.push({date:tx.date_operation,label:tx.libelle,amount});grouped[id].set(key,bucket)
   }
   for(const id of Object.keys(grouped)){
-   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,categoryId:(b as any).categoryId,detail:b.count+' opération'+(b.count>1?'s':''),operations:b.operations.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
+   rows[id]=[...grouped[id].entries()].map(([key,b])=>({id:id+'-'+key,label:b.label,amount:b.amount,source:'transaction' as const,categoryId:b.categoryId,detail:b.count+' opération'+(b.count>1?'s':''),operations:b.operations.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>Math.abs(b.amount)-Math.abs(a.amount))
   }
   if(dividendCount)rows.revenues.push({id:'dividends-'+month,label:'Dividendes',amount:dividendTotal,source:'transaction',detail:dividendCount+' versement'+(dividendCount>1?'s':''),operations:dividendDetails.sort((a,b)=>b.date.localeCompare(a.date))})
   const totals=Object.fromEntries(Object.keys(rows).map(id=>[id,rows[id].reduce((s,r)=>s+r.amount,0)]))
