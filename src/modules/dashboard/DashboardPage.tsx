@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
-import {RefreshCw,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp,PiggyBank,CircleHelp,ChartNoAxesCombined} from 'lucide-react'
+import {RefreshCw,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp,PiggyBank,CircleHelp} from 'lucide-react'
 import {supabase} from '../../../supabase'
 
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
