@@ -152,7 +152,7 @@ export default function CsvImportPanel({foyerId,userId,accounts,onClose,onImport
        }
        const usedExisting=new Set<string>()
        for(const p of group){
-         const dup=existing.find(t=>!usedExisting.has(t.id)&&Math.abs(Number(t.montant)-p.amount)<0.011&&normalize(t.libelle)===normalize(p.label)&&t.date_operation===p.date)
+         const dup=existing.find(t=>!usedExisting.has(t.id)&&Number(t.montant)===p.amount&&normalize(t.libelle)===normalize(p.label)&&t.date_operation===p.date)
          if(dup)usedExisting.add(dup.id)
          prepared.push({...p,duplicateId:dup?.id,duplicateDate:dup?.date_operation})
        }
