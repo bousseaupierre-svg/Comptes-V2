@@ -221,7 +221,7 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
    const skipped=[...searchFailures,...unavailable]
    if(skipped.length)setErr(updated+' crypto-actif(s) mis à jour. Actifs ignorés : '+skipped.join(', ')+'.')
    else setErr('')
-  }catch(e){setErr(e instanceof Error?e.message:'Erreur de mise à jour des cours')}
+  }catch(e){const detail=e&&typeof e==='object'&&'message' in e?String((e as {message:unknown}).message):e instanceof Error?e.message:String(e);setErr('Erreur de mise à jour des cours : '+(detail||'cause inconnue'))}
   finally{setCryptoBusy(false)}
  }
  async function save(e:React.FormEvent){e.preventDefault();if(!supabase)return;setBusy(true);try{let id=selected;if(!id){const {data,error}=await supabase.from('actifs').insert({foyer_id:foyerId,compte_id:f.compte_id,nom:f.nom,type_actif:(tab==='crypto'||tab==='dca')?'crypto':'autre',unite_quantite:'unite',created_by:userId}).select('id').single();if(error)throw error;id=data.id}const {data:p,error:pe}=await supabase.from('valorisations').select('id,version').eq('actif_id',id).eq('date_valorisation',f.date).eq('est_courante',true).maybeSingle();if(pe)throw pe;const {error}=await supabase.from('valorisations').insert({foyer_id:foyerId,actif_id:id,date_valorisation:f.date,valeur_totale:Number(f.valeur),quantite:f.quantite===''?null:Number(f.quantite),origine:'manuelle',version:(p?.version??0)+1,valorisation_precedente_id:p?.id??null,created_by:userId});if(error)throw error;setShow(false);setSelected('');await load()}catch(e){setErr(e instanceof Error?e.message:'Erreur de sauvegarde')}finally{setBusy(false)}}
