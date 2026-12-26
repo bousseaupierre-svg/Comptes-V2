@@ -54,7 +54,7 @@ function TradeRepublicPanel({foyerId,userId,account,assets,vals,onImported,navig
     parsed.push({nom:name,quantite:parseFrenchNumber(q[1]),prix:parseFrenchNumber(numeric[0]),valeur:parseFrenchNumber(numeric[numeric.length-1]),isin})
    }
    const cashMatch=normalized.match(/Compte courant\s+([\d.,]+)\s*EUR/i)
-   const securitiesTotalMatch=normalized.match(/Compte-Titres\s+([\d.,]+)/i)
+   const securitiesTotalMatch=normalized.match(/PORTEFEUILLE\s+VALEUR EN EUR\s+Compte-Titres\s+([\d.,]+)/i)
    const statementTotalMatch=normalized.match(/TOTAL\s+([\d.,]+)\s*EUR/i)
    const positionsMatch=normalized.match(/NOMBRE DE POSITIONS\s*:\s*(\d+)/i)
    if(!parsed.length||(positionsMatch&&parsed.length!==Number(positionsMatch[1])))throw new Error('Le nombre de positions détectées ('+parsed.length+') ne correspond pas au relevé. Aucun changement enregistré.')
