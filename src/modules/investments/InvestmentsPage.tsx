@@ -205,12 +205,12 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
    for(const asset of cryptoAssets){
     const apiId=resolved.get(asset.id),price=apiId?Number(prices[apiId]?.eur):0
     if(!price){unavailable.push(asset.nom);continue}
-    const previous=vals.find(v=>v.actif_id===asset.id)
-    const quantity=Number(previous?.quantite)||0
+    const previous=vals.find(v=>v.actif_id===asset.id&&v.date_valorisation===today&&v.est_courante)
+    const quantity=Number(previous?.quantite)||Number(vals.find(v=>v.actif_id===asset.id)?.quantite)||0
     if(!quantity){unavailable.push(asset.nom+' (quantité manquante)');continue}
     const {error}=await supabase.from('valorisations').insert({
      foyer_id:foyerId,actif_id:asset.id,date_valorisation:today,quantite:quantity,prix_unitaire:price,
-     valeur_totale:quantity*price,origine:'cours_marche',version:(previous?.version??0)+1,
+     valeur_totale:quantity*price,origine:'cours_marche',version:previous?(previous.version??0)+1:1,
      valorisation_precedente_id:previous?.id??null,created_by:userId
     })
     if(error)throw error
