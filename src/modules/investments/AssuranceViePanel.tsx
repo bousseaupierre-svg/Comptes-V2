@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import type {ReactNode} from 'react'
 import { RefreshCw, Archive, TrendingUp, GripVertical, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, FileUp } from 'lucide-react'
 import { supabase } from '../../../supabase'
+import { latestByKeyAt, monthEnd, monthStart, previousMonthEnd } from '../../domain/valuation'
 
 type Account = { id: string; nom: string; typeCode?: string; owners?: { nom:string; quote_part:number }[] }
 type Asset = { id: string; nom: string; code_isin: string | null; ordre: number | null }
-type Valuation = { id: string; actif_id: string; date_valorisation: string; valeur_totale: number; quantite: number | null; commentaire: string | null }
+type Valuation = { id: string; actif_id: string; date_valorisation: string; valeur_totale: number; quantite: number | null; commentaire: string | null; version?:number; created_at?:string }
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(n)
 
 export default function AssuranceViePanel({ foyerId, account, accounts, onTabChange, navigation }: { foyerId: string; userId: string; account: Account; accounts: Account[]; onTabChange: (tab: string) => void; navigation:ReactNode }) {
@@ -21,7 +22,7 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
     setError('')
     const [{ data: a, error: ae }, { data: v, error: ve }, { data: cat, error: ce }] = await Promise.all([
       supabase.from('actifs').select('id,nom,code_isin,ordre').eq('foyer_id', foyerId).eq('compte_id', account.id).eq('type_actif', 'fonds').is('archived_at', null).order('ordre', { ascending: true, nullsFirst: false }).order('nom'),
-      supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,quantite,commentaire').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
+      supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,quantite,commentaire,version,created_at').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('categories').select('id').eq('foyer_id', foyerId).ilike('nom', 'Assurance vie').is('archived_at', null).limit(1).maybeSingle()
     ])
     if (ae || ve || ce) { setError(ae?.message || ve?.message || ce?.message || 'Erreur de chargement'); return }
@@ -41,25 +42,16 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
   const latestMonth = latestDate === '—' ? new Date().toISOString().slice(0, 7) : latestDate.slice(0, 7)
   const displayMonth = selectedMonth || latestMonth
   const monthLabel = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 1))
-  const current = useMemo(() => assets.map(asset => {
-    const valuation = values.find(v => v.actif_id === asset.id && v.date_valorisation.slice(0, 7) === displayMonth)
-    return { asset, valuation, value: Number(valuation?.valeur_totale ?? 0) }
-  }).filter(x => x.valuation && !((x.valuation.commentaire ?? '').includes('support absent du relevé'))), [assets, values, displayMonth])
+  const monthEndDate = monthEnd(displayMonth)
+  const current = useMemo(() => { const snapshot=latestByKeyAt(values.filter(v=>v.date_valorisation.slice(0,7)===displayMonth),v=>v.actif_id,v=>v.date_valorisation,monthEndDate); return assets.map(asset=>{const valuation=snapshot.get(asset.id);return {asset,valuation,value:Number(valuation?.valeur_totale??0)}}).filter(x=>x.valuation&&!((x.valuation.commentaire??'').includes('support absent du relevé'))) },[assets,values,displayMonth,monthEndDate])
   const totalValue = current.reduce((s, x) => s + x.value, 0)
-  const monthStart = displayMonth + '-01'
-  const localDate = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
-  const monthEnd = localDate(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)), 0))
-  const previousMonthEnd = localDate(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 0))
-  const invested = transactions.filter(t => t.date_operation <= monthEnd).reduce((s, t) => s - t.montant, 0)
-  const monthlyContribution = transactions.filter(t => t.date_operation >= monthStart && t.date_operation <= monthEnd).reduce((s, t) => s - t.montant, 0)
+  const invested = transactions.filter(t=>t.date_operation<=monthEndDate).reduce((s,t)=>s-t.montant,0)
+  const monthlyContribution = transactions.filter(t=>t.date_operation>=monthStart(displayMonth)&&t.date_operation<=monthEndDate).reduce((s,t)=>s-t.montant,0)
+  const previousSnapshot=latestByKeyAt(values,v=>v.actif_id,v=>v.date_valorisation,previousMonthEnd(displayMonth))
   // Compare only funds actually present in the selected month's statement.
   // Funds with no current-month valuation may have been redeemed or matured;
   // carrying their last historical value forward creates a false monthly loss.
-  const previousValue = current.reduce((sum, item) => {
-    const previous = values.filter(v => v.actif_id === item.asset.id && v.date_valorisation <= previousMonthEnd)
-      .sort((a, b) => b.date_valorisation.localeCompare(a.date_valorisation))[0]
-    return sum + (previous && !((previous.commentaire ?? '').includes('support absent du relevé')) ? Number(previous.valeur_totale || 0) : 0)
-  }, 0)
+  const previousValue = current.reduce((sum,item)=>{const previous=previousSnapshot.get(item.asset.id);return sum+(previous&&!((previous.commentaire??'').includes('support absent du relevé'))?Number(previous.valeur_totale||0):0)},0)
   const totalGain = totalValue - invested
   const monthlyGain = totalValue - previousValue - monthlyContribution
   const monthValuationDate = current.map(x => x.valuation?.date_valorisation ?? '').sort().slice(-1)[0] || '—'
