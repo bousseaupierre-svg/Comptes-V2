@@ -183,8 +183,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
 
   const communalOwner=useMemo(()=>accounts.flatMap(a=>a.owners??[]).find(o=>/joint|commun/i.test(o.nom)),[accounts])
   const model = useMemo(() => {
-    const latestValues = new Map<string, Value>()
-    for (const v of values) if (!latestValues.has(v.bien_id)) latestValues.set(v.bien_id, v)
+    const latestValues = latestByKeyAt(values,v=>v.bien_id,v=>v.date_valorisation,'9999-12-31')
     const latestDues = new Map<string, Due>()
     for (const d of dues) if (!latestDues.has(d.pret_id)) latestDues.set(d.pret_id, d)
     const excludedAccountIds = new Set([...properties.map(x=>x.compte_id), ...loans.map(x=>x.compte_id).filter(Boolean) as string[]])
