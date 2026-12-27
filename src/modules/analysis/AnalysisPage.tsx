@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useState} from 'react'
 import {RefreshCw,TrendingUp,TrendingDown,ChartPie,ChevronLeft,ChevronRight} from 'lucide-react'
 import {supabase} from '../../../supabase'
+import { latestAt } from '../../domain/valuation'
 type Tx={id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null;compte_id:string}
 type Cat={id:string;nom:string;categorie_parent_id:string|null}
 type Account={id:string;nom:string;typeCode?:string}
@@ -16,7 +17,7 @@ type PropertyRef={id:string;compte_id:string|null}
 type Ownership={compte_id:string;quote_part:number}
 const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n)
 const monthLabel=(key:string)=>new Intl.DateTimeFormat('fr-FR',{month:'short',year:'2-digit'}).format(new Date(key+'-01T12:00:00'))
-const latest=(rows:Balance[],id:string,end:string)=>rows.filter(x=>x.compte_id===id&&x.date_solde<=end).sort((a,b)=>b.date_solde.localeCompare(a.date_solde))[0]
+const latest=(rows:Balance[],id:string,end:string)=>latestAt(rows.filter(x=>x.compte_id===id),x=>x.date_solde,end)
 export default function AnalysisPage({foyerId,accounts}:{foyerId:string;accounts:Account[]}){
  const [month,setMonth]=useState(new Date().toISOString().slice(0,7)),[rows,setRows]=useState<Tx[]>([]),[cats,setCats]=useState<Cat[]>([]),[balances,setBalances]=useState<Balance[]>([]),[fiscalOperations,setFiscalOperations]=useState<FiscalOperation[]>([]),[fiscalTreatments,setFiscalTreatments]=useState<FiscalTreatment[]>([]),[accountFilter,setAccountFilter]=useState('all'),[categoryFilter,setCategoryFilter]=useState('all'),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [savingsConfig,setSavingsConfig]=useState<SavingsConfig>({salaire_category_ids:[],loyer_mensuel_reference:0}),[assetsForSavings,setAssetsForSavings]=useState<AssetRef[]>([]),[movements,setMovements]=useState<Movement[]>([]),[loansForSavings,setLoansForSavings]=useState<LoanRef[]>([]),[paymentsForSavings,setPaymentsForSavings]=useState<any[]>([]),[propertiesForSavings,setPropertiesForSavings]=useState<PropertyRef[]>([]),[ownershipForSavings,setOwnershipForSavings]=useState<Ownership[]>([])
