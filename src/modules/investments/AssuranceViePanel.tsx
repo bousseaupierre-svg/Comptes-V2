@@ -50,8 +50,8 @@ export default function AssuranceViePanel({ foyerId, account, accounts, onTabCha
   const localDate = (date: Date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0')
   const monthEnd = localDate(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)), 0))
   const previousMonthEnd = localDate(new Date(Number(displayMonth.slice(0, 4)), Number(displayMonth.slice(5, 7)) - 1, 0))
-  const invested = transactions.filter(t => t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
-  const monthlyContribution = transactions.filter(t => t.date_operation >= monthStart && t.date_operation <= monthEnd).reduce((s, t) => s + Math.max(0, -t.montant), 0)
+  const invested = transactions.filter(t => t.date_operation <= monthEnd).reduce((s, t) => s - t.montant, 0)
+  const monthlyContribution = transactions.filter(t => t.date_operation >= monthStart && t.date_operation <= monthEnd).reduce((s, t) => s - t.montant, 0)
   // Compare only funds actually present in the selected month's statement.
   // Funds with no current-month valuation may have been redeemed or matured;
   // carrying their last historical value forward creates a false monthly loss.
