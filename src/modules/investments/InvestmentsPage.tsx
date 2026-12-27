@@ -15,7 +15,7 @@ type V={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;
 pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker
 function parseFrenchNumber(value:string){return Number(value.replace(/\./g,'').replace(',','.'))}
 function TradeRepublicPanel({foyerId,userId,account,assets,historyVals,onImported,navigation}:{foyerId:string;userId:string;account:{id:string;nom:string};assets:A[];historyVals:V[];onImported:()=>Promise<void>;navigation:ReactNode}) {
- const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[selectedMonth,setSelectedMonth]=useState('')
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[selectedMonth,setSelectedMonth]=useState(''),[cashTransfers,setCashTransfers]=useState<{date_operation:string;montant:number;libelle:string}[]>([])
  const accountAssets=assets.filter(a=>a.compte_id===account.id)
  const assetIds=new Set(accountAssets.map(a=>a.id))
  const availableMonths=Array.from(new Set(historyVals.filter(v=>assetIds.has(v.actif_id)).map(v=>v.date_valorisation.slice(0,7)))).sort()
@@ -33,9 +33,12 @@ function TradeRepublicPanel({foyerId,userId,account,assets,historyVals,onImporte
  const cashTotal=cash.reduce((sum,x)=>sum+Number(x.valuation?.valeur_totale||0),0)
  const totalValue=securitiesTotal+cashTotal
  const previousTotal=accountAssets.reduce((sum,a)=>sum+Number(previousSnapshot.get(a.id)?.valeur_totale||0),0)
- const monthlyChange=previousSnapshot.size?totalValue-previousTotal:null
+ const monthStart=displayMonth+'-01'
+ const monthlyExternalFlow=cashTransfers.filter(t=>t.date_operation>=monthStart&&t.date_operation<=monthEnd&&/(transfer|virement)/i.test(t.libelle)).reduce((sum,t)=>sum+Number(t.montant||0),0)
+ const monthlyChange=previousSnapshot.size?totalValue-previousTotal-monthlyExternalFlow:null
  const fmt=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
  function changeMonth(delta:number){const index=availableMonths.indexOf(displayMonth),next=availableMonths[index+delta];if(next)setSelectedMonth(next)}
+ useEffect(()=>{if(!supabase)return;let active=true;void supabase.from('transactions').select('date_operation,montant,libelle').eq('foyer_id',foyerId).eq('compte_id',account.id).is('archived_at',null).then(({data,error})=>{if(!active)return;if(error)setError(error.message);else setCashTransfers((data??[]).map(t=>({date_operation:t.date_operation,montant:Number(t.montant||0),libelle:t.libelle||''}))) });return()=>{active=false}},[foyerId,account.id])
  async function importPdf(file:File){
   if(!supabase)return
   setBusy(true);setError('');setMessage('')
