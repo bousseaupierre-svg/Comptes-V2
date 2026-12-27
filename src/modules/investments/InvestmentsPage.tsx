@@ -11,6 +11,7 @@ import AssuranceViePanel from './AssuranceViePanel'
 import PEAPanel from './PEAPanel'
 type A={id:string;nom:string;type_actif:string;compte_id:string;code_isin?:string|null;secteur?:string|null;zone_geographique?:string|null;archived_at?:string|null}
 type V={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;prix_unitaire?:number|null;quantite:number|null;version?:number;created_at?:string}
+type F={date_operation:string;montant:number;libelle:string;compte_id:string;categorie_id:string}
 
 pdfjsLib.GlobalWorkerOptions.workerSrc=pdfWorker
 function parseFrenchNumber(value:string){return Number(value.replace(/\./g,'').replace(',','.'))}
@@ -119,12 +120,40 @@ function TradeRepublicPanel({foyerId,userId,account,assets,historyVals,onImporte
 }
 
 export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdated}:{foyerId:string;userId:string;accounts:{id:string;nom:string;typeCode?:string;owners?:{nom:string;quote_part:number}[]}[];onAccountsUpdated?:()=>void}){
- const [tab,setTab]=useState('analyse'),[importKind,setImportKind]=useState<'av'|'pea'>('av'),[importAccountId,setImportAccountId]=useState(''),[assets,setAssets]=useState<A[]>([]),[cryptoHistoryAssets,setCryptoHistoryAssets]=useState<A[]>([]),[cryptoHistory,setCryptoHistory]=useState<V[]>([]),[historyAssets,setHistoryAssets]=useState<A[]>([]),[historyVals,setHistoryVals]=useState<V[]>([]),[analysisSource,setAnalysisSource]=useState('global'),[sourceFilter,setSourceFilter]=useState('all'),[vals,setVals]=useState<V[]>([]),[err,setErr]=useState(''),[show,setShow]=useState(false),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[cryptoBusy,setCryptoBusy]=useState(false),[expandedCrypto,setExpandedCrypto]=useState<string|null>(null),[collapsedAccounts,setCollapsedAccounts]=useState<string[]>(()=>accounts.map(a=>a.id)),[selectedCryptoMonth,setSelectedCryptoMonth]=useState(''),[selectedPortfolioMonth,setSelectedPortfolioMonth]=useState('')
+ const [tab,setTab]=useState('analyse'),[importKind,setImportKind]=useState<'av'|'pea'>('av'),[importAccountId,setImportAccountId]=useState(''),[assets,setAssets]=useState<A[]>([]),[cryptoHistoryAssets,setCryptoHistoryAssets]=useState<A[]>([]),[cryptoHistory,setCryptoHistory]=useState<V[]>([]),[historyAssets,setHistoryAssets]=useState<A[]>([]),[historyVals,setHistoryVals]=useState<V[]>([]),[analysisSource,setAnalysisSource]=useState('global'),[sourceFilter,setSourceFilter]=useState('all'),[vals,setVals]=useState<V[]>([]),[flowTransactions,setFlowTransactions]=useState<F[]>([]),[flowCategoryNames,setFlowCategoryNames]=useState<Record<string,string>>({}),[err,setErr]=useState(''),[show,setShow]=useState(false),[selected,setSelected]=useState(''),[busy,setBusy]=useState(false),[cryptoBusy,setCryptoBusy]=useState(false),[expandedCrypto,setExpandedCrypto]=useState<string|null>(null),[collapsedAccounts,setCollapsedAccounts]=useState<string[]>(()=>accounts.map(a=>a.id)),[selectedCryptoMonth,setSelectedCryptoMonth]=useState(''),[selectedPortfolioMonth,setSelectedPortfolioMonth]=useState('')
  const [f,setF]=useState({nom:'',compte_id:'',date:new Date().toISOString().slice(0,10),valeur:'',quantite:''})
  const tradeAccount=accounts.find(a=>a.typeCode==='plateforme_investissement'&&a.nom.toLowerCase().includes('trade republic'))
- async function load(){if(!supabase)return;const [a,v,ha,allA,hv]=await Promise.all([supabase.from('actifs').select('id,nom,type_actif,compte_id,code_isin,secteur,zone_geographique,archived_at').eq('foyer_id',foyerId).is('archived_at',null).order('nom'),supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,prix_unitaire,quantite,version').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false}),supabase.from('actifs').select('id,nom,type_actif,compte_id,code_isin,secteur,zone_geographique,archived_at').eq('foyer_id',foyerId).eq('type_actif','crypto').order('nom'),supabase.from('actifs').select('id,nom,type_actif,compte_id,code_isin,secteur,zone_geographique,archived_at').eq('foyer_id',foyerId).order('nom'),supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,prix_unitaire,quantite,version,created_at').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:true}).limit(6000)]);if(a.error)setErr(a.error.message);else setAssets(a.data??[]);if(v.error)setErr(v.error.message);else setVals(v.data??[]);if(allA.error)setErr(allA.error.message);else setHistoryAssets((allA.data??[]) as A[]);if(hv.error)setErr(hv.error.message);else setHistoryVals((hv.data??[]) as V[]);if(ha.error){setErr(ha.error.message);return}const cryptoAssets=(ha.data??[]) as A[];setCryptoHistoryAssets(cryptoAssets);if(cryptoAssets.length){const h=await supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,prix_unitaire,quantite,version,created_at').eq('foyer_id',foyerId).in('actif_id',cryptoAssets.map(x=>x.id)).order('date_valorisation',{ascending:true}).limit(2000);if(h.error)setErr(h.error.message);else setCryptoHistory((h.data??[]) as V[])}else setCryptoHistory([])}
+ async function load(){if(!supabase)return;const [a,v,ha,allA,hv,fc]=await Promise.all([supabase.from('actifs').select('id,nom,type_actif,compte_id,code_isin,secteur,zone_geographique,archived_at').eq('foyer_id',foyerId).is('archived_at',null).order('nom'),supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,prix_unitaire,quantite,version').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false}),supabase.from('actifs').select('id,nom,type_actif,compte_id,code_isin,secteur,zone_geographique,archived_at').eq('foyer_id',foyerId).eq('type_actif','crypto').order('nom'),supabase.from('actifs').select('id,nom,type_actif,compte_id,code_isin,secteur,zone_geographique,archived_at').eq('foyer_id',foyerId).order('nom'),supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,prix_unitaire,quantite,version,created_at').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:true}).limit(6000),supabase.from('categories').select('id,nom').eq('foyer_id',foyerId).in('nom',['Achat crypto','DCA-Crypto','Trade Republic','Assurance vie','PEA','Alimentation PEA'])]);if(a.error)setErr(a.error.message);else setAssets(a.data??[]);if(v.error)setErr(v.error.message);else setVals(v.data??[]);if(allA.error)setErr(allA.error.message);else setHistoryAssets((allA.data??[]) as A[]);if(hv.error)setErr(hv.error.message);else setHistoryVals((hv.data??[]) as V[]);if(fc.error)setErr(fc.error.message);else{const cats=fc.data??[];setFlowCategoryNames(Object.fromEntries(cats.map(c=>[c.id,c.nom])));if(cats.length){const tx=await supabase.from('transactions').select('date_operation,montant,libelle,compte_id,categorie_id').eq('foyer_id',foyerId).in('categorie_id',cats.map(c=>c.id)).is('archived_at',null).order('date_operation',{ascending:true}).limit(3000);if(tx.error)setErr(tx.error.message);else setFlowTransactions((tx.data??[]).map(t=>({...t,montant:Number(t.montant||0),libelle:t.libelle||''})) as F[])}else setFlowTransactions([])}if(ha.error){setErr(ha.error.message);return}const cryptoAssets=(ha.data??[]) as A[];setCryptoHistoryAssets(cryptoAssets);if(cryptoAssets.length){const h=await supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,prix_unitaire,quantite,version,created_at').eq('foyer_id',foyerId).in('actif_id',cryptoAssets.map(x=>x.id)).order('date_valorisation',{ascending:true}).limit(2000);if(h.error)setErr(h.error.message);else setCryptoHistory((h.data??[]) as V[])}else setCryptoHistory([])}
  useEffect(()=>{void load()},[foyerId])
  const accountMap=new Map(accounts.map(a=>[a.id,a]))
+ const ownerPayerIds=(accountId:string)=>{const ownerNames=(accountMap.get(accountId)?.owners??[]).filter(o=>o.quote_part>0).map(o=>o.nom);return accounts.filter(a=>a.typeCode==='compte_courant'&&(!ownerNames.length||a.owners?.some(o=>o.quote_part>0&&ownerNames.includes(o.nom)))).map(a=>a.id)}
+ const externalFlowForAccount=(accountId:string,start:string,end:string)=>{
+  const account=accountMap.get(accountId);if(!account)return 0
+  const rows=flowTransactions.filter(t=>t.date_operation>=start&&t.date_operation<=end)
+  if(account.typeCode==='assurance_vie'||account.typeCode==='pea'){
+   const names=account.typeCode==='assurance_vie'?['Assurance vie']:['PEA','Alimentation PEA']
+   const payerIds=ownerPayerIds(accountId)
+   return -rows.filter(t=>payerIds.includes(t.compte_id)&&names.includes(flowCategoryNames[t.categorie_id])).reduce((sum,t)=>sum+t.montant,0)
+  }
+  if(account.typeCode==='compte_crypto'){
+   const payerIds=ownerPayerIds(accountId),platform=account.nom.toLowerCase()
+   return -rows.filter(t=>{
+    if(!payerIds.includes(t.compte_id))return false
+    const category=flowCategoryNames[t.categorie_id]
+    if(category==='DCA-Crypto')return platform.includes('kraken')
+    if(category!=='Achat crypto')return false
+    const label=t.libelle.toLowerCase()
+    if(platform.includes('kraken'))return label.includes('kraken')
+    if(platform.includes('binance'))return label.includes('binance')
+    return false
+   }).reduce((sum,t)=>sum+t.montant,0)
+  }
+  if(account.typeCode==='plateforme_investissement'&&account.nom.toLowerCase().includes('trade republic')){
+   return rows.filter(t=>t.compte_id===accountId&&flowCategoryNames[t.categorie_id]==='Trade Republic'&&/(transfer|virement)/i.test(t.libelle)).reduce((sum,t)=>sum+t.montant,0)
+  }
+  return 0
+ }
+ const externalFlowForAssets=(assetRows:A[],start:string,end:string)=>[...new Set(assetRows.map(a=>a.compte_id))].reduce((sum,id)=>sum+externalFlowForAccount(id,start,end),0)
   const avAccounts=accounts.filter(a=>a.typeCode==='assurance_vie')
   const peaAccounts=accounts.filter(a=>a.typeCode==='pea')
   const investmentTabItems=[['analyse','Analyse'],['placements','Placements'],['dca','DCA'],['crypto','Crypto'],...avAccounts.map((a,i)=>[`av:${a.id}`,`Assurance-vie ${i+1}`] as const),...peaAccounts.map((a,i)=>[`pea:${a.id}`,`PEA ${i+1}`] as const),['trade-republic','Trade Republic'],['import-av','Import AV / PEA']] as const
@@ -141,7 +170,8 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
  const portfolioCurrentSnapshot=portfolioSnapshotAt(portfolioMonthEnd),portfolioPreviousSnapshot=portfolioSnapshotAt(portfolioPreviousMonthEnd)
  const portfolioCurrentTotal=[...portfolioCurrentSnapshot.values()].reduce((sum,v)=>sum+Number(v.valeur_totale||0),0)
  const portfolioPreviousTotal=[...portfolioPreviousSnapshot.values()].reduce((sum,v)=>sum+Number(v.valeur_totale||0),0)
- const portfolioMonthlyChange=portfolioPreviousSnapshot.size?portfolioCurrentTotal-portfolioPreviousTotal:null
+ const portfolioExternalFlow=externalFlowForAssets(list,portfolioDisplayMonth+'-01',portfolioMonthEnd)
+ const portfolioMonthlyChange=portfolioPreviousSnapshot.size?portfolioCurrentTotal-portfolioPreviousTotal-portfolioExternalFlow:null
  function changePortfolioMonth(delta:number){const index=portfolioMonths.indexOf(portfolioDisplayMonth),next=portfolioMonths[index+delta];if(next)setSelectedPortfolioMonth(next)}
  const cryptoKey=(name:string)=>{const n=name.toLowerCase().replace(/[^a-z0-9]/g,'');if(n.startsWith('btc')||n.includes('bitcoin')||n==='xbt')return 'Bitcoin';if(n.startsWith('eth')||n.includes('ethereum')||n==='weth')return 'Ethereum';if(n.startsWith('binance'))return 'BNB';if(['ada','cardano'].includes(n))return 'Cardano';if(n.startsWith('sol')||n.includes('solana'))return 'Solana';if(['xrp','ripple'].includes(n))return 'XRP';if(['bnb','binancecoin'].includes(n))return 'BNB';if(n==='doge'||n==='dogecoin')return 'Dogecoin';if(n==='pepe')return 'Pepe';if(n==='eur'||n==='euro')return 'Euro';return name.trim()}
  const cryptoAssetsForMetrics=cryptoHistoryAssets.filter(a=>a.type_actif==='crypto')
@@ -160,7 +190,8 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
  const cryptoPreviousSnapshot=cryptoSnapshotAt(cryptoPreviousMonthEnd)
  const cryptoPreviousMap=new Map(cryptoPreviousSnapshot.map(x=>[x.asset.compte_id+':'+cryptoKey(x.asset.nom),Number(x.valuation.valeur_totale||0)]))
  const cryptoMonthlyStats=cryptoCurrent.reduce((stats,x)=>{const key=x.asset.compte_id+':'+cryptoKey(x.asset.nom),previous=cryptoPreviousMap.get(key);if(previous===undefined)return stats;stats.gain+=Number(x.valuation.valeur_totale||0)-previous;stats.count++;return stats},{gain:0,count:0})
- const cryptoMonthlyGain=cryptoMonthlyStats.gain
+ const cryptoExternalFlow=externalFlowForAssets(cryptoAssetsForMetrics,cryptoDisplayMonth+'-01',cryptoMonthEnd)
+ const cryptoMonthlyGain=cryptoMonthlyStats.gain-cryptoExternalFlow
  function changeCryptoMonth(delta:number){const index=cryptoAvailableMonths.indexOf(cryptoDisplayMonth),next=cryptoAvailableMonths[index+delta];if(next)setSelectedCryptoMonth(next)}
  const cryptoGroups=tab==='crypto'?Object.entries(cryptoCurrent.reduce((m,x)=>{const key=cryptoKey(x.asset.nom);(m[key]??=[]).push(x);return m},{} as Record<string,{asset:A;valuation:V}[]>)).map(([name,items])=>({name,items:items.map(x=>x.asset),value:items.reduce((sum,x)=>sum+Number(x.valuation.valeur_totale||0),0),quantity:items.reduce((sum,x)=>sum+Number(x.valuation.quantite||0),0)})):[]
  const cryptoHistoryDates=Array.from(new Set(cryptoHistory.map(v=>v.date_valorisation))).sort()
