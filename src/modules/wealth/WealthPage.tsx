@@ -131,10 +131,14 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !excludedAccountIds.has(a.id) && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
     const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...assetHistory.map(x => x.date_valorisation), ...fiscalOperations.map(x=>x.date_operation), ...fiscalTreatments.map(x=>x.date_traitement), ...loanHistory.map(x => x.date_echeance), ...properties.map(x => x.date_acquisition).filter((x): x is string => !!x)].sort()
     if (!dates.length) return []
-    const first = new Date(dates[0] + 'T12:00:00'); first.setDate(1)
-    const now = new Date(); now.setDate(1)
-    const months: string[] = []; const cursor = new Date(first)
-    while (cursor <= now && months.length < 120) { months.push(cursor.toISOString().slice(0, 7)); cursor.setMonth(cursor.getMonth() + 1) }
+    const firstMonth = dates[0].slice(0, 7)
+    const currentMonth = today().slice(0, 7)
+    const months: string[] = []; let cursor = firstMonth
+    while (cursor <= currentMonth) {
+      months.push(cursor)
+      const [year, month] = cursor.split('-').map(Number)
+      cursor = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`
+    }
     const latestBefore = (items: any[], key: string, dateKey: string, id: string, end: string) => items.filter(x => x[key] === id && x[dateKey] <= end).sort((a, b) => b[dateKey].localeCompare(a[dateKey]) || (Number(b.version)||0)-(Number(a.version)||0))[0]
     return months.map(month => {
       const end = month + '-31'
