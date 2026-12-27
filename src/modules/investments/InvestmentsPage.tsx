@@ -24,10 +24,9 @@ function TradeRepublicPanel({foyerId,userId,account,accounts,assets,historyVals,
  const latestMonth=availableMonths[availableMonths.length-1]||new Date().toISOString().slice(0,7)
  const displayMonth=selectedMonth&&availableMonths.includes(selectedMonth)?selectedMonth:latestMonth
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(displayMonth.slice(0,4)),Number(displayMonth.slice(5,7))-1,1))
- const monthEnd=displayMonth+'-31'
- const previousMonthEnd=(()=>{const [y,m]=displayMonth.split('-').map(Number);const d=new Date(y,m-1,0);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()
+ const monthEndDate=monthEnd(displayMonth),priorMonthEnd=previousMonthEnd(displayMonth)
  const snapshotAt=(end:string)=>latestByKeyAt(historyVals.filter(v=>assetIds.has(v.actif_id)),v=>v.actif_id,v=>v.date_valorisation,end)
- const currentSnapshot=snapshotAt(monthEnd),previousSnapshot=snapshotAt(previousMonthEnd)
+ const currentSnapshot=snapshotAt(monthEndDate),previousSnapshot=snapshotAt(priorMonthEnd)
  const portfolio=accountAssets.map(asset=>({asset,valuation:currentSnapshot.get(asset.id)})).filter(x=>x.valuation)
  const securities=portfolio.filter(x=>x.asset.nom!=='Espèces')
  const cash=portfolio.filter(x=>x.asset.nom==='Espèces')
@@ -35,8 +34,7 @@ function TradeRepublicPanel({foyerId,userId,account,accounts,assets,historyVals,
  const cashTotal=cash.reduce((sum,x)=>sum+Number(x.valuation?.valeur_totale||0),0)
  const totalValue=securitiesTotal+cashTotal
  const previousTotal=accountAssets.reduce((sum,a)=>sum+Number(previousSnapshot.get(a.id)?.valeur_totale||0),0)
- const monthStart=displayMonth+'-01'
- const monthlyExternalFlow=-cashTransfers.filter(t=>t.date_operation>=monthStart&&t.date_operation<=monthEnd).reduce((sum,t)=>sum+Number(t.montant||0),0)
+ const monthlyExternalFlow=-cashTransfers.filter(t=>t.date_operation>=monthStart(displayMonth)&&t.date_operation<=monthEndDate).reduce((sum,t)=>sum+Number(t.montant||0),0)
  const monthlyChange=previousSnapshot.size?totalValue-previousTotal-monthlyExternalFlow:null
  const fmt=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
  function changeMonth(delta:number){const index=availableMonths.indexOf(displayMonth),next=availableMonths[index+delta];if(next)setSelectedMonth(next)}
