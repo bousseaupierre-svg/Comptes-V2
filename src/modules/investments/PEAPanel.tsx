@@ -3,10 +3,11 @@ import type {ReactNode} from 'react'
 import {Plus,RefreshCw,Archive,TrendingUp,GripVertical,ChevronUp,ChevronDown,ChevronLeft,ChevronRight,FileUp} from 'lucide-react'
 import PEACsvImport from './PEACsvImport'
 import {supabase} from '../../../supabase'
+import { latestByKeyAt, monthEnd, previousMonthEnd } from '../../domain/valuation'
 
 type Account={id:string;nom:string;typeCode?:string}
 type Asset={id:string;nom:string;code_isin:string|null;type_actif:string; ordre:number|null}
-type Valuation={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;version:number;quantite:number|null;commentaire:string|null}
+type Valuation={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;version:number;quantite:number|null;commentaire:string|null;created_at?:string}
 const eur=(n:number)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n)
 const today=()=>new Date().toISOString().slice(0,10)
 
@@ -22,7 +23,7 @@ export default function PEAPanel({foyerId,userId,account,navigation}:{foyerId:st
   setError('')
   const [{data:a,error:ae},{data:v,error:ve}]=await Promise.all([
    supabase.from('actifs').select('id,nom,code_isin,type_actif,ordre').eq('foyer_id',foyerId).eq('compte_id',account.id).is('archived_at',null).order('ordre',{ascending:true,nullsFirst:false}).order('nom'),
-   supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,version,quantite,commentaire').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false})
+   supabase.from('valorisations').select('id,actif_id,date_valorisation,valeur_totale,version,quantite,commentaire,created_at').eq('foyer_id',foyerId).eq('est_courante',true).order('date_valorisation',{ascending:false})
   ]) 
   if(ae||ve){setError(ae?.message||ve?.message||'Erreur de chargement');return}
   const aa=(a??[]) as Asset[],vv=(v??[]) as Valuation[]
@@ -34,19 +35,18 @@ export default function PEAPanel({foyerId,userId,account,navigation}:{foyerId:st
  const latestMonth=availableMonths[availableMonths.length-1]||new Date().toISOString().slice(0,7)
  const displayMonth=selectedMonth||latestMonth
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(displayMonth.slice(0,4)),Number(displayMonth.slice(5,7))-1,1))
- const current=useMemo(()=>assets.map(a=>({asset:a,valuation:values.find(v=>v.actif_id===a.id&&v.date_valorisation.slice(0,7)===displayMonth)})),[assets,values,displayMonth]).filter(x=>x.valuation)
+ const current=useMemo(()=>{const snapshot=latestByKeyAt(values.filter(v=>v.date_valorisation.slice(0,7)===displayMonth),v=>v.actif_id,v=>v.date_valorisation,monthEnd(displayMonth));return assets.map(asset=>({asset,valuation:snapshot.get(asset.id)})).filter(x=>x.valuation)},[assets,values,displayMonth])
  const totalValue=current.reduce((s,x)=>s+Number(x.valuation?.valeur_totale||0),0)
  const monthValuationDate=current.map(x=>x.valuation?.date_valorisation||'').sort().slice(-1)[0]||'—'
- const [displayYear,displayMonthNumber]=displayMonth.split('-').map(Number)
- const localDate=(d:Date)=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
- const previousMonthEnd=localDate(new Date(displayYear,displayMonthNumber-1,0))
+ const priorMonthEnd=previousMonthEnd(displayMonth)
  const latentGain=(rows:Valuation[])=>rows.reduce((sum,v)=>{const match=v.commentaire?.match(/\+\/-\s*value latente\s*([-+]?[0-9]+(?:[.,][0-9]+)?)/i);return sum+(match?Number(match[1].replace(',','.')):0)},0)
  const hasLatentGain=(rows:Valuation[])=>rows.length>0&&rows.every(v=>/\+\/-\s*value latente\s*[-+]?[0-9]+(?:[.,][0-9]+)?/i.test(v.commentaire||''))
  const costBasis=(rows:Valuation[])=>rows.reduce((sum,v)=>{const pru=v.commentaire?.match(/(?:PRU|prix de revient)\s*([0-9]+(?:[.,][0-9]+)?)/i);return sum+(pru?Number(pru[1].replace(',','.'))*Number(v.quantite||0):0)},0)
  const currentRows=current.map(x=>x.valuation!).filter(Boolean)
  const investedFromImports=costBasis(currentRows)
  const invested=investedFromImports>0?investedFromImports:totalValue
- const previousRows=current.map(({asset})=>values.filter(v=>v.actif_id===asset.id&&v.date_valorisation<=previousMonthEnd).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0]).filter(Boolean) as Valuation[]
+ const previousSnapshot=latestByKeyAt(values,v=>v.actif_id,v=>v.date_valorisation,priorMonthEnd)
+ const previousRows=current.map(({asset})=>previousSnapshot.get(asset.id)).filter(Boolean) as Valuation[]
  const previousValue=previousRows.reduce((s,v)=>s+Number(v.valeur_totale||0),0)
  const previousInvested=costBasis(previousRows)
  const totalGain=hasLatentGain(currentRows)?latentGain(currentRows):totalValue-invested
