@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import {Building2,RefreshCw,Plus} from 'lucide-react'
 import {supabase} from '../../../supabase'
+import { latestByKeyAt, monthEnd } from '../../domain/valuation'
 type AccountOrder={id:string;ordre_affichage:number}
 type Property={id:string;nom:string;compte_id:string|null;type_bien:string;ville:string|null;mode_detention:string;statut:string;notes:string|null;date_acquisition:string|null;quote_part?:number}
 type Value={id?:string;bien_id:string;date_valorisation:string;valeur:number;version?:number}
@@ -48,12 +49,12 @@ export default function RealEstatePage({foyerId,userId,accounts}:{foyerId:string
   setBusy(false)
  },[foyerId])
  useEffect(()=>{void load()},[load])
- const latest=useMemo(()=>{const m=new Map<string,Value>();for(const v of values)if(!m.has(v.bien_id))m.set(v.bien_id,v);return m},[values])
+ const latest=useMemo(()=>latestByKeyAt(values,v=>v.bien_id,v=>v.date_valorisation,'9999-12-31'),[values])
  const latestDues=useMemo(()=>{const m=new Map<string,Due>();for(const d of dues)if(!m.has(d.pret_id))m.set(d.pret_id,d);return m},[dues])
  const propertyValue=(p:Property)=>{const dedicated=latest.get(p.id);const linked=p.compte_id?propertyAssetValues.find(x=>x.compte_id===p.compte_id):undefined;return Number(dedicated?.valeur??linked?.valeur_totale??noteValue(p.notes)??0)*(p.quote_part??100)/100}
  const orderedProperties=useMemo(()=>[...properties].sort((a,b)=>{const order=new Map(accounts.map(x=>[x.id,x.ordre_affichage]));return (order.get(a.compte_id??'')??Number.MAX_SAFE_INTEGER)-(order.get(b.compte_id??'')??Number.MAX_SAFE_INTEGER)||a.nom.localeCompare(b.nom,'fr')}),[properties,accounts])
 
- const propertyEvolution=useMemo(()=>{const months=[...new Set(values.map(v=>v.date_valorisation.slice(0,7)))].sort();return months.map(month=>{const end=month+'-31';const totalAtMonth=properties.reduce((sum,p)=>{const v=values.filter(x=>x.bien_id===p.id&&x.date_valorisation<=end).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0];return sum+(Number(v?.valeur??(v?0:0))||0)*(p.quote_part??100)/100},0);return {month,value:totalAtMonth}})},[values,properties])
+ const propertyEvolution=useMemo(()=>{const months=[...new Set(values.map(v=>v.date_valorisation.slice(0,7)))].sort();return months.map(month=>{const snapshot=latestByKeyAt(values,v=>v.bien_id,v=>v.date_valorisation,monthEnd(month));const value=properties.reduce((sum,p)=>sum+(Number(snapshot.get(p.id)?.valeur)||0)*(p.quote_part??100)/100,0);return {month,value}})},[values,properties])
  const propertyEvolutionMax=Math.max(1,...propertyEvolution.map(x=>x.value))
  const total=properties.reduce((s,p)=>s+propertyValue(p),0)
  const totalDebt=loans.reduce((s,l)=>{const property=properties.find(p=>p.id===l.bien_id);return s+Math.max(0,Number(latestDues.get(l.id)?.capital_restant_du??l.crd_note)||0)*(property?.quote_part??100)/100},0)
