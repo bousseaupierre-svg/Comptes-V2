@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Activity, Archive, ChartPie, Building2, ChevronDown, ChevronRight, CirclePlus, CreditCard, History, Landmark, LogOut, Menu, PiggyBank, Plus, RefreshCw, Repeat, RotateCcw, ShieldCheck, Wallet, X } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './supabase'
+import { latestByKeyAt } from './src/domain/valuation'
 import OperationsPage from './src/modules/operations/OperationsPage'
 import DashboardPage from './src/modules/dashboard/DashboardPage'
 import AnalysisPage from './src/modules/analysis/AnalysisPage'
@@ -51,8 +52,7 @@ function App(){
   ]);
   if(assetError)throw assetError;if(valuationError)throw valuationError;
   const assetAccount=new Map((assetRows??[]).map((x:any)=>[x.id,x.compte_id]));
-  const latestByAsset=new Map<string,any>();
-  for(const v of valuationRows??[])if(!latestByAsset.has(v.actif_id))latestByAsset.set(v.actif_id,v);
+  const latestByAsset=latestByKeyAt(valuationRows??[],(v:any)=>v.actif_id,(v:any)=>v.date_valorisation,'9999-12-31');
   const latestDateByAccount=new Map<string,string>();
   for(const [assetId,v] of latestByAsset){const accountId=assetAccount.get(assetId);if(!accountId)continue;const code=typeMap.get((a??[]).find((x:any)=>x.id===accountId)?.type_compte_id)?.code;if(['assurance_vie','pea'].includes(code??'')){const previous=latestDateByAccount.get(accountId);if(!previous||v.date_valorisation>previous)latestDateByAccount.set(accountId,v.date_valorisation)}}
   const valuationByAccount=new Map<string,{value:number;date:string}>();
