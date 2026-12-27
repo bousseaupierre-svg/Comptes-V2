@@ -46,7 +46,7 @@ export default function PEAPanel({foyerId,userId,account,navigation}:{foyerId:st
  const currentRows=current.map(x=>x.valuation!).filter(Boolean)
  const investedFromImports=costBasis(currentRows)
  const invested=investedFromImports>0?investedFromImports:totalValue
- const previousRows=assets.map(asset=>values.filter(v=>v.actif_id===asset.id&&v.date_valorisation<=previousMonthEnd).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0]).filter(Boolean) as Valuation[]
+ const previousRows=current.map(({asset})=>values.filter(v=>v.actif_id===asset.id&&v.date_valorisation<=previousMonthEnd).sort((a,b)=>b.date_valorisation.localeCompare(a.date_valorisation))[0]).filter(Boolean) as Valuation[]
  const previousValue=previousRows.reduce((s,v)=>s+Number(v.valeur_totale||0),0)
  const previousInvested=costBasis(previousRows)
  const totalGain=hasLatentGain(currentRows)?latentGain(currentRows):totalValue-invested
