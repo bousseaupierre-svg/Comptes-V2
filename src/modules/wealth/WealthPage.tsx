@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, Wallet, Building2, Landmark } from 'lucide-react'
 import { supabase } from '../../../supabase'
+import { latestByKeyAt, monthEnd, monthRange } from '../../domain/valuation'
 
 type OwnerShare = { id: string; nom: string; quote_part: number }
 type Account = { id: string; nom: string; typeCode?: string; configuration?: Record<string, unknown> | null; balance?: number | null; archived_at?: string | null; compte_parent_id?: string | null; owners?: OwnerShare[] }
 type Property = { id: string; nom: string; compte_id: string | null; notes: string | null; date_acquisition: string | null }
-type Value = { bien_id: string; date_valorisation: string; valeur: number }
+type Value = { bien_id: string; date_valorisation: string; valeur: number; version?:number }
 type Loan = { id: string; bien_id: string; compte_id?: string | null; nom: string; archived_at?: string | null; crd_note?: number; capital_initial?: number; date_deblocage?: string | null; date_premiere_echeance?: string | null }
 type Due = { pret_id: string; date_echeance: string; capital_restant_du: number | null }
-type AccountSnapshot = { compte_id: string; date_solde: string; solde: number; version?:number }
+type AccountSnapshot = { compte_id: string; date_solde: string; solde: number; version?:number; created_at?:string }
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
-type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: number }
+type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: number; version?:number; created_at?:string }
 type HistoryRow = { month: string; gross: number; net: number; financial:number; realEstate:number; debt:number; fiscalClaim:number }
 type FiscalOperation = { id:string; date_operation:string; reduction_estimee:number; deja_traite:boolean; taux_deja_traite:number }
 type FiscalTreatment = { operation_fiscale_id:string; date_traitement:string; taux_traite:number }
@@ -47,7 +48,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     setBusy(true); setError('')
     const [p, v, l, ph, a, fo, ft] = await Promise.all([
       supabase.from('biens_immobiliers').select('id,nom,compte_id,notes,date_acquisition').eq('foyer_id', foyerId).is('archived_at', null),
-      supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
+      supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur,version').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at,capital_initial,date_deblocage,date_premiere_echeance').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: true }),
       supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null),
@@ -66,14 +67,14 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     const financialAccounts = accounts.filter(x => !x.archived_at && !x.compte_parent_id && !excludedAccountIds.has(x.id) && !['bien_immobilier', 'pret_immobilier'].includes(x.typeCode ?? ''))
     const accountIds = financialAccounts.map(x => x.id)
     if (accountIds.length) {
-      const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde,version').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true }).order('version', { ascending: true })
+      const sh = await supabase.from('soldes_comptes').select('compte_id,date_solde,solde,version,created_at').eq('foyer_id', foyerId).in('compte_id', accountIds).order('date_solde', { ascending: true }).order('version', { ascending: true })
       if (sh.error) setError(sh.error.message)
       setAccountHistory((sh.data ?? []) as AccountSnapshot[])
     } else setAccountHistory([])
     const assetIds = assetRows.map(x => x.id)
     if (assetIds.length) {
       const [current, history] = await Promise.all([
-        supabase.from('valorisations').select('actif_id,date_valorisation,valeur_totale').eq('foyer_id', foyerId).eq('est_courante', true).in('actif_id', assetIds).order('date_valorisation', { ascending: false }),
+        supabase.from('valorisations').select('actif_id,date_valorisation,valeur_totale,version,created_at').eq('foyer_id', foyerId).eq('est_courante', true).in('actif_id', assetIds).order('date_valorisation', { ascending: false }),
         supabase.from('valorisations').select('actif_id,date_valorisation,valeur_totale').eq('foyer_id', foyerId).eq('est_courante', true).in('actif_id', assetIds).order('date_valorisation', { ascending: true })
       ])
       if (current.error) setError(current.error.message)
@@ -94,10 +95,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const currentAssetByAccount = useMemo(() => {
     const byId = new Map(assets.map(x => [x.id, x]))
     const accountById = new Map(accounts.map(x => [x.id, x]))
-    const latestByAsset = new Map<string, AssetValue>()
-    for (const v of assetValues) {
-      if (!latestByAsset.has(v.actif_id)) latestByAsset.set(v.actif_id, v)
-    }
+    const latestByAsset = latestByKeyAt(assetValues,v=>v.actif_id,v=>v.date_valorisation,'9999-12-31')
     const latestDateByAccount = new Map<string, string>()
     for (const [assetId, v] of latestByAsset) {
       const accountId = byId.get(assetId)?.compte_id
@@ -133,20 +131,18 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     if (!dates.length) return []
     const firstMonth = dates[0].slice(0, 7)
     const currentMonth = today().slice(0, 7)
-    const months: string[] = []; let cursor = firstMonth
-    while (cursor <= currentMonth) {
-      months.push(cursor)
-      const [year, month] = cursor.split('-').map(Number)
-      cursor = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`
-    }
-    const latestBefore = (items: any[], key: string, dateKey: string, id: string, end: string) => items.filter(x => x[key] === id && x[dateKey] <= end).sort((a, b) => b[dateKey].localeCompare(a[dateKey]) || (Number(b.version)||0)-(Number(a.version)||0))[0]
+    const months = monthRange(firstMonth,currentMonth)
     return months.map(month => {
-      const end = month + '-31'
+      const end = monthEnd(month)
+      const accountSnapshots=latestByKeyAt(accountHistory,x=>x.compte_id,x=>x.date_solde,end)
+      const assetSnapshots=latestByKeyAt(assetHistory,x=>x.actif_id,x=>x.date_valorisation,end)
+      const propertySnapshots=latestByKeyAt(propertyHistory,x=>x.bien_id,x=>x.date_valorisation,end)
+      const loanSnapshots=latestByKeyAt(loanHistory,x=>x.pret_id,x=>x.date_echeance,end)
       const financial = activeAccounts.reduce((sum, account) => {
-        const snapshot = latestBefore(accountHistory, 'compte_id', 'date_solde', account.id, end)
+        const snapshot = accountSnapshots.get(account.id)
         const balance = snapshot ? Number(snapshot.solde) || 0 : 0
         const positionRows = assets.filter(x => x.compte_id === account.id).map(asset => ({
-          valuation: latestBefore(assetHistory, 'actif_id', 'date_valorisation', asset.id, end)
+          valuation: assetSnapshots.get(asset.id)
         })).filter(x => x.valuation)
         const latestAccountDate = positionRows.reduce((latest, x) => x.valuation.date_valorisation > latest ? x.valuation.date_valorisation : latest, '')
         // AV/PEA : un relevé représente un instantané complet. Ne pas additionner
@@ -162,16 +158,16 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       }, 0)
       const realEstate = properties.reduce((sum, property) => {
         if (property.date_acquisition && month < property.date_acquisition.slice(0, 7)) return sum
-        const dedicated = latestBefore(propertyHistory, 'bien_id', 'date_valorisation', property.id, end)
+        const dedicated = propertySnapshots.get(property.id)
         const linkedAsset = assets.find(x => x.compte_id === property.compte_id)
-        const linkedValue = linkedAsset ? latestBefore(assetHistory, 'actif_id', 'date_valorisation', linkedAsset.id, end) : null
+        const linkedValue = linkedAsset ? assetSnapshots.get(linkedAsset.id) : null
         const account = accounts.find(x => x.id === property.compte_id)
         const share = account?.owners?.reduce((total, owner) => total + (Number(owner.quote_part) || 0), 0) || 100
         return sum + (Number(dedicated?.valeur ?? linkedValue?.valeur_totale) || 0) * share / 100
       }, 0)
       const currentMonth = today().slice(0, 7)
       const debt = loans.reduce((sum, loan) => {
-        const d = latestBefore(loanHistory, 'pret_id', 'date_echeance', loan.id, end)
+        const d = loanSnapshots.get(loan.id)
         const property = properties.find(p => p.id === loan.bien_id)
         const startDate = loan.date_deblocage ?? property?.date_acquisition ?? loan.date_premiere_echeance
         const loanStarted = !!startDate && month >= startDate.slice(0, 7)
