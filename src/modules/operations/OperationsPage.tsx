@@ -2,6 +2,7 @@ import {useCallback,useEffect,useMemo,useState} from 'react'
 import type {FormEvent} from 'react'
 import {Plus,Search,RefreshCw,ArrowDownLeft,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,X} from 'lucide-react'
 import {supabase} from '../../../supabase'
+import { monthEnd, monthStart } from '../../domain/valuation'
 import CsvImportPanel from './CsvImportPanel'
 type Account={id:string;nom:string;typeCode?:string;owners?:{nom:string;quote_part:number}[]}
 type Category={id:string;nom:string;categorie_parent_id:string|null;type:string}
@@ -23,7 +24,7 @@ export default function OperationsPage({foyerId,userId,accounts,initialTab='oper
  const accountMap=useMemo(()=>new Map(accounts.map(a=>[a.id,a.nom])),[accounts]),ownerMap=useMemo(()=>new Map(accounts.map(a=>[a.id,a.owners?.map(o=>o.nom+(o.quote_part<100?' '+o.quote_part+'%':'')).join(' / ')||'Non attribué'])),[accounts]),parents=cats.filter(c=>!c.categorie_parent_id)
  const children=(id:string)=>cats.filter(c=>c.categorie_parent_id===id)
  const selected=cats.find(c=>c.id===form.categorie_id),sub=selected?.categorie_parent_id?selected.id:''
- const load=useCallback(async()=>{if(!supabase)return;setBusy(true);setError('');const year=Number(month.slice(0,4)),monthNumber=Number(month.slice(5,7)),start=month+'-01',end=new Date(year,monthNumber,0).toISOString().slice(0,10),matchStart=new Date(year,monthNumber-1,1-7).toISOString().slice(0,10),matchEnd=new Date(year,monthNumber,7).toISOString().slice(0,10)
+ const load=useCallback(async()=>{if(!supabase)return;setBusy(true);setError('');const year=Number(month.slice(0,4)),monthNumber=Number(month.slice(5,7)),start=monthStart(month),end=monthEnd(month),matchStart=new Date(year,monthNumber-1,1-7).toISOString().slice(0,10),matchEnd=new Date(year,monthNumber,7).toISOString().slice(0,10)
  const [tx,ca,ru,re,ft,pt]=await Promise.all([
  supabase.from('transactions').select('id,compte_id,categorie_id,date_operation,date_valeur,libelle,libelle_normalise,montant,devise,origine,reference_externe,import_ligne_id,created_at,updated_at').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
  supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null).order('nom'),
