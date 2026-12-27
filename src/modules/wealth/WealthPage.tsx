@@ -143,7 +143,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         const balance = snapshot ? Number(snapshot.solde) || 0 : 0
         const positionRows = assets.filter(x => x.compte_id === account.id).map(asset => ({
           valuation: assetSnapshots.get(asset.id)
-        })).filter(x => x.valuation)
+        })).filter((x): x is { valuation: AssetValue } => !!x.valuation)
         const latestAccountDate = positionRows.reduce((latest, x) => x.valuation.date_valorisation > latest ? x.valuation.date_valorisation : latest, '')
         // AV/PEA : un relevé représente un instantané complet. Ne pas additionner
         // des supports provenant de relevés antérieurs à celui du mois considéré.
