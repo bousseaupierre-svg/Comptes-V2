@@ -9,6 +9,7 @@ import AssuranceVieImport from './AssuranceVieImport'
 import PEACsvImport from './PEACsvImport'
 import AssuranceViePanel from './AssuranceViePanel'
 import PEAPanel from './PEAPanel'
+import { activeAt, latestByKeyAt, monthEnd, monthRange } from '../../domain/valuation'
 type A={id:string;nom:string;type_actif:string;compte_id:string;code_isin?:string|null;secteur?:string|null;zone_geographique?:string|null;archived_at?:string|null}
 type V={id:string;actif_id:string;date_valorisation:string;valeur_totale:number;prix_unitaire?:number|null;quantite:number|null;version?:number;created_at?:string}
 type F={date_operation:string;montant:number;libelle:string;compte_id:string;categorie_id:string}
@@ -166,9 +167,9 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
  const portfolioLatestMonth=portfolioMonths[portfolioMonths.length-1]||new Date().toISOString().slice(0,7)
  const portfolioDisplayMonth=selectedPortfolioMonth&&portfolioMonths.includes(selectedPortfolioMonth)?selectedPortfolioMonth:portfolioLatestMonth
  const portfolioMonthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(portfolioDisplayMonth.slice(0,4)),Number(portfolioDisplayMonth.slice(5,7))-1,1))
- const portfolioMonthEnd=portfolioDisplayMonth+'-31'
+ const portfolioMonthEnd=monthEnd(portfolioDisplayMonth)
  const portfolioPreviousMonthEnd=(()=>{const [y,m]=portfolioDisplayMonth.split('-').map(Number);const d=new Date(y,m-1,0);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()
- const portfolioSnapshotAt=(end:string)=>{const chosen=new Map<string,V>();for(const v of historyVals){if(v.date_valorisation>end||!list.some(a=>a.id===v.actif_id))continue;const old=chosen.get(v.actif_id);if(!old||v.date_valorisation>old.date_valorisation||(v.date_valorisation===old.date_valorisation&&(Number(v.version||0)>Number(old.version||0)||(v.version===old.version&&(v.created_at||'')>(old.created_at||'')))))chosen.set(v.actif_id,v)}return chosen}
+ const portfolioSnapshotAt=(end:string)=>latestByKeyAt(historyVals.filter(v=>list.some(a=>a.id===v.actif_id)),v=>v.actif_id,v=>v.date_valorisation,end)
  const portfolioCurrentSnapshot=portfolioSnapshotAt(portfolioMonthEnd),portfolioPreviousSnapshot=portfolioSnapshotAt(portfolioPreviousMonthEnd)
  const portfolioCurrentTotal=[...portfolioCurrentSnapshot.values()].reduce((sum,v)=>sum+Number(v.valeur_totale||0),0)
  const portfolioPreviousTotal=[...portfolioPreviousSnapshot.values()].reduce((sum,v)=>sum+Number(v.valeur_totale||0),0)
@@ -293,9 +294,10 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
     const sourceMatches=(a:A,source:string)=>{const account=accountMap.get(a.compte_id);if(source==='global')return true;if(source==='crypto')return a.type_actif==='crypto'||account?.typeCode==='compte_crypto';if(source.startsWith('av:'))return account?.typeCode==='assurance_vie'&&account.id===source.slice(3);if(source.startsWith('pea:'))return account?.typeCode==='pea'&&account.id===source.slice(4);if(source==='trade-republic')return (account?.nom??'').toLocaleLowerCase('fr').includes('trade republic');return false}
     const isFinancial=(a:A)=>{const code=accountMap.get(a.compte_id)?.typeCode;return code!=='bien_immobilier'&&code!=='pret_immobilier'}
     const selectedHistoryAssets=historyAssets.filter(a=>isFinancial(a)&&sourceMatches(a,analysisSource))
-    const analysed=assets.filter(a=>isFinancial(a)&&sourceMatches(a,analysisSource)&&a.nom!=='Valeur globale (avant détail des supports)').map(a=>({...a,value:Number(vals.find(v=>v.actif_id===a.id)?.valeur_totale)||0,isinCountry:(a.code_isin??'').slice(0,2)})).filter(a=>a.value>0)
-    const historyMonths=(()=>{const sourceAssetIds=new Set(selectedHistoryAssets.map(a=>a.id));const dates=historyVals.filter(v=>sourceAssetIds.has(v.actif_id)).map(v=>v.date_valorisation.slice(0,7)).sort();if(!dates.length)return [];const [fy,fm]=dates[0].split('-').map(Number),out:string[]=[];const end=new Date();const cursor=new Date(fy,fm-1,1);while(cursor<=end&&out.length<120){out.push(cursor.getFullYear()+'-'+String(cursor.getMonth()+1).padStart(2,'0'));cursor.setMonth(cursor.getMonth()+1)}return out})()
-    const analysisHistory=historyMonths.map(month=>{const end=month+'-31';const value=selectedHistoryAssets.reduce((sum,a)=>{if(a.archived_at&&a.archived_at.slice(0,10)<end)return sum;const assetHistory=historyVals.filter(x=>x.actif_id===a.id&&x.date_valorisation<=end).sort((x,y)=>y.date_valorisation.localeCompare(x.date_valorisation)||(y.version??0)-(x.version??0)||(y.created_at??'').localeCompare(x.created_at??''));const v=assetHistory[0];if(a.nom==='Valeur globale (avant détail des supports)'&&v&&v.date_valorisation<end)return sum;return sum+(Number(v?.valeur_totale)||0)},0);return {month,value}})
+const latestCurrentValues=latestByKeyAt(vals,v=>v.actif_id,v=>v.date_valorisation,'9999-12-31')
+    const analysed=assets.filter(a=>isFinancial(a)&&sourceMatches(a,analysisSource)&&a.nom!=='Valeur globale (avant détail des supports)').map(a=>({...a,value:Number(latestCurrentValues.get(a.id)?.valeur_totale)||0,isinCountry:(a.code_isin??'').slice(0,2)})).filter(a=>a.value>0)
+const historyMonths=(()=>{const sourceAssetIds=new Set(selectedHistoryAssets.filter(a=>a.nom!=='Valeur globale (avant détail des supports)').map(a=>a.id));const dates=historyVals.filter(v=>sourceAssetIds.has(v.actif_id)).map(v=>v.date_valorisation.slice(0,7)).sort();if(!dates.length)return [];const now=new Date(),currentMonth=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');return monthRange(dates[0],currentMonth)})()
+const analysisHistory=historyMonths.map(month=>{const end=monthEnd(month),snapshots=latestByKeyAt(historyVals,v=>v.actif_id,v=>v.date_valorisation,end);const value=selectedHistoryAssets.reduce((sum,a)=>a.nom==='Valeur globale (avant détail des supports)'||!activeAt(a.archived_at,end)?sum:sum+(Number(snapshots.get(a.id)?.valeur_totale)||0),0);return {month,value}})
     const historyMax=Math.max(1,...analysisHistory.map(x=>x.value))
     const group=(key:(a:typeof analysed[number])=>string)=>{const m=new Map<string,number>();for(const a of analysed){const k=key(a)||'Non renseigné';m.set(k,(m.get(k)||0)+a.value)}return [...m.entries()].sort((a,b)=>b[1]-a[1])}
     const country=(p:string)=>({US:'États-Unis',FR:'France',DE:'Allemagne',NL:'Pays-Bas',IE:'Irlande',LU:'Luxembourg',GB:'Royaume-Uni',CH:'Suisse',JP:'Japon',CA:'Canada',ES:'Espagne',IT:'Italie',BE:'Belgique',SE:'Suède',DK:'Danemark',NO:'Norvège',FI:'Finlande',AU:'Australie'}[p]|| (p?'Autre ('+p+')':'Non renseigné'))
