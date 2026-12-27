@@ -26,7 +26,7 @@ function TradeRepublicPanel({foyerId,userId,account,accounts,assets,historyVals,
  const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(displayMonth.slice(0,4)),Number(displayMonth.slice(5,7))-1,1))
  const monthEnd=displayMonth+'-31'
  const previousMonthEnd=(()=>{const [y,m]=displayMonth.split('-').map(Number);const d=new Date(y,m-1,0);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')})()
- const snapshotAt=(end:string)=>{const chosen=new Map<string,V>();for(const v of historyVals){if(!assetIds.has(v.actif_id)||v.date_valorisation>end)continue;const old=chosen.get(v.actif_id);if(!old||v.date_valorisation>old.date_valorisation||(v.date_valorisation===old.date_valorisation&&(Number(v.version||0)>Number(old.version||0)||(v.version===old.version&&(v.created_at||'')>(old.created_at||'')))))chosen.set(v.actif_id,v)}return chosen}
+ const snapshotAt=(end:string)=>latestByKeyAt(historyVals.filter(v=>assetIds.has(v.actif_id)),v=>v.actif_id,v=>v.date_valorisation,end)
  const currentSnapshot=snapshotAt(monthEnd),previousSnapshot=snapshotAt(previousMonthEnd)
  const portfolio=accountAssets.map(asset=>({asset,valuation:currentSnapshot.get(asset.id)})).filter(x=>x.valuation)
  const securities=portfolio.filter(x=>x.asset.nom!=='Espèces')
@@ -183,7 +183,7 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
  const cryptoDisplayMonth=selectedCryptoMonth&&cryptoAvailableMonths.includes(selectedCryptoMonth)?selectedCryptoMonth:cryptoLatestMonth
  const cryptoMonthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(Number(cryptoDisplayMonth.slice(0,4)),Number(cryptoDisplayMonth.slice(5,7))-1,1))
  const localCryptoDate=(year:number,month:number)=>{const d=new Date(year,month,0);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
- const cryptoSnapshotAt=(date:string)=>{const chosen=new Map<string,{asset:A;valuation:V}>();for(const v of cryptoHistory){if(v.date_valorisation>date)continue;const asset=cryptoAssetsForMetrics.find(a=>a.id===v.actif_id);if(!asset||/^total$/i.test(asset.nom.trim()))continue;const key=asset.compte_id+':'+cryptoKey(asset.nom),old=chosen.get(key);if(!old||v.date_valorisation>old.valuation.date_valorisation||(v.date_valorisation===old.valuation.date_valorisation&&(Number(v.version||0)>Number(old.valuation.version||0)||(v.version===old.valuation.version&&(v.created_at||'')>(old.valuation.created_at||'')))))chosen.set(key,{asset,valuation:v})}return [...chosen.values()]}
+ const cryptoSnapshotAt=(date:string)=>{const latest=latestByKeyAt(cryptoHistory.filter(v=>v.date_valorisation<=date),v=>{const asset=cryptoAssetsForMetrics.find(a=>a.id===v.actif_id);return asset?asset.compte_id+':'+cryptoKey(asset.nom):'unknown:'+v.actif_id},v=>v.date_valorisation,date);return [...latest.values()].flatMap(valuation=>{const asset=cryptoAssetsForMetrics.find(a=>a.id===valuation.actif_id);return asset&&!/^total$/i.test(asset.nom.trim())?[{asset,valuation}]:[]})}
  const [cryptoYear,cryptoMonthNumber]=cryptoDisplayMonth.split('-').map(Number)
  const cryptoMonthEnd=localCryptoDate(cryptoYear,cryptoMonthNumber)
  const cryptoPreviousMonthEnd=localCryptoDate(cryptoYear,cryptoMonthNumber-1)
