@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import {RefreshCw,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,House,Car,Users,ShoppingBasket,HeartPulse,Receipt,Wifi,Plane,TrendingUp,PiggyBank,CircleHelp} from 'lucide-react'
 import {supabase} from '../../../supabase'
+import { monthEnd } from '../../domain/valuation'
 
 type Tx={id:string;compte_id:string;date_operation:string;libelle:string;montant:number;categorie_id:string|null}
 type Category={id:string;nom:string;categorie_parent_id:string|null;type:string}
@@ -36,7 +37,7 @@ export default function DashboardPage({foyerId}:{foyerId:string}){
  const load=useCallback(async()=>{
   if(!supabase)return
   setBusy(true);setError('')
-  const [year,mo]=month.split('-').map(Number),periodStart=new Date(year,mo-12,1),start=periodStart.getFullYear()+'-'+String(periodStart.getMonth()+1).padStart(2,'0')+'-01',end=month+'-'+String(new Date(year,mo,0).getDate()).padStart(2,'0')
+  const [year,mo]=month.split('-').map(Number),periodStart=new Date(year,mo-12,1),start=periodStart.getFullYear()+'-'+String(periodStart.getMonth()+1).padStart(2,'0')+'-01',end=monthEnd(month)
   const [tx,ca,ac,mp]=await Promise.all([
    supabase.from('transactions').select('id,compte_id,date_operation,libelle,montant,categorie_id').eq('foyer_id',foyerId).is('archived_at',null).gte('date_operation',start).lte('date_operation',end).order('date_operation',{ascending:false}),
    supabase.from('categories').select('id,nom,categorie_parent_id,type').or('foyer_id.is.null,foyer_id.eq.'+foyerId).eq('actif',true).is('archived_at',null),
