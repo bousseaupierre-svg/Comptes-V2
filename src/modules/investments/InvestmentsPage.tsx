@@ -210,7 +210,7 @@ export default function InvestmentsPage({foyerId,userId,accounts,onAccountsUpdat
     if(!quantity){unavailable.push(asset.nom+' (quantité manquante)');continue}
     const {error}=await supabase.from('valorisations').insert({
      foyer_id:foyerId,actif_id:asset.id,date_valorisation:today,quantite:quantity,prix_unitaire:price,
-     valeur_totale:quantity*price,origine:'cours_marche',version:previous?(previous.version??0)+1:1,
+     valeur_totale:quantity*price,origine:'cours',version:previous?(previous.version??0)+1:1,
      valorisation_precedente_id:previous?.id??null,created_by:userId
     })
     if(error)throw error
