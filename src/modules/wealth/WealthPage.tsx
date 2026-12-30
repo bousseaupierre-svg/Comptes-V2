@@ -216,7 +216,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       }
     }
     for (const a of activeAccounts) add(a.owners, accountValue(a), 'assets')
-    const fiscalClaimTotal=fiscalOperations.reduce((sum,op)=>sum+Number(op.reduction_estimee)*Math.max(0,1-((op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100),0)
+    const fiscalClaimTotal=fiscalOperations.reduce((sum,op)=>sum+(op.date_remboursement_effective?0:Number(op.reduction_estimee)*Math.max(0,1-((op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100)),0)
     if(fiscalClaimTotal){const key=communalOwner?.id??'unassigned';const item=owners.get(key)??{id:key,name:communalOwner?.nom??'Non attribué',assets:0,debt:0};item.assets+=fiscalClaimTotal;owners.set(key,item)}
     for (const p of propertyValues) {
       const account = accounts.find(a => a.id === p.property.compte_id)
