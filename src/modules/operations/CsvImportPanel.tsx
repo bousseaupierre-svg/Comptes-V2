@@ -7,7 +7,7 @@ type Account = { id: string; nom: string; numero?: string | null }
 type Parsed = { date: string; valueDate?: string; label: string; amount: number; raw: Record<string,string>; lineId?: string; accountId: string; duplicateId?: string; duplicateDate?: string }
 type BalanceSnapshot = { accountId:string; date:string; balance:number }
 const normalize = (s: string) => s.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,80)
-const dateValue = (s: string) => { const v=s.trim(); const m=v.match(/^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{2,4})$/); if(m){let y=Number(m[3]);if(y<100)y+=2000;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')} if(/^\\d{4}-\\d{2}-\\d{2}$/.test(v))return v;return '' }
+const dateValue = (s: string) => { const v=s.trim(); const m=v.match(/^([0-9]{1,2})[\/.-]([0-9]{1,2})[\/.-]([0-9]{2,4})$/); if(m){let y=Number(m[3]);if(y<100)y+=2000;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')} if(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v))return v;return '' }
 const amountValue = (s: string) => { const v=s.replace(/[€\\s]/g,'').replace(/\\.(?=\\d{3}(?:\\D|$))/g,'').replace(',','.').replace(/[^0-9.-]/g,'');return Number(v) }
 function parseCsv(text: string, accounts: Account[]) {
  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim())
