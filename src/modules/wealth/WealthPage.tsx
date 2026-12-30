@@ -130,7 +130,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const history = useMemo<HistoryRow[]>(() => {
     const excludedAccountIds = new Set([...properties.map(x=>x.compte_id), ...loans.map(x=>x.compte_id).filter(Boolean) as string[]])
     const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !excludedAccountIds.has(a.id) && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
-    const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...assetHistory.map(x => x.date_valorisation), ...fiscalOperations.map(x=>x.date_operation), ...fiscalTreatments.map(x=>x.date_traitement), ...loanHistory.map(x => x.date_echeance), ...properties.map(x => x.date_acquisition).filter((x): x is string => !!x)].sort()
+    const dates = [...accountHistory.map(x => x.date_solde), ...propertyHistory.map(x => x.date_valorisation), ...assetHistory.map(x => x.date_valorisation), ...fiscalOperations.map(x=>x.date_operation), ...fiscalRefunds.map(x=>x.date_remboursement), ...loanHistory.map(x => x.date_echeance), ...properties.map(x => x.date_acquisition).filter((x): x is string => !!x)].sort()
     if (!dates.length) return []
     const firstMonth = dates[0].slice(0, 7)
     const currentMonth = today().slice(0, 7)
@@ -219,7 +219,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       }
     }
     for (const a of activeAccounts) add(a.owners, accountValue(a), 'assets')
-    const fiscalClaimTotal=fiscalOperations.reduce((sum,op)=>sum+(op.date_remboursement_effective?0:Number(op.reduction_estimee)*Math.max(0,1-((op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100)),0)
+    const fiscalClaimTotal=fiscalOperations.reduce((sum,op)=>sum+Math.max(0,Number(op.reduction_estimee)-fiscalRefunds.filter(r=>r.operation_fiscale_id===op.id).reduce((s,r)=>s+Number(r.montant),0)),0)
     if(fiscalClaimTotal){const key=communalOwner?.id??'unassigned';const item=owners.get(key)??{id:key,name:communalOwner?.nom??'Non attribué',assets:0,debt:0};item.assets+=fiscalClaimTotal;owners.set(key,item)}
     for (const p of propertyValues) {
       const account = accounts.find(a => a.id === p.property.compte_id)
