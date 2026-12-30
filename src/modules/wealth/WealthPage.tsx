@@ -13,7 +13,7 @@ type AccountSnapshot = { compte_id: string; date_solde: string; solde: number; v
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
 type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: number; version?:number; created_at?:string }
 type HistoryRow = { month: string; gross: number; net: number; financial:number; realEstate:number; debt:number; fiscalClaim:number }
-type FiscalOperation = { id:string; date_operation:string; reduction_estimee:number; deja_traite:boolean; taux_deja_traite:number }
+type FiscalOperation = { id:string; date_operation:string; type_operation:string; reduction_estimee:number; deja_traite:boolean; taux_deja_traite:number }
 type FiscalTreatment = { operation_fiscale_id:string; date_traitement:string; taux_traite:number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
@@ -52,7 +52,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at,capital_initial,date_deblocage,date_premiere_echeance').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: true }),
       supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null),
-      supabase.from('operations_fiscales').select('id,date_operation,reduction_estimee,deja_traite,taux_deja_traite').eq('foyer_id',foyerId).is('archived_at',null),
+      supabase.from('operations_fiscales').select('id,date_operation,type_operation,reduction_estimee,deja_traite,taux_deja_traite').eq('foyer_id',foyerId).is('archived_at',null),
       supabase.from('operations_fiscales_traitements').select('operation_fiscale_id,date_traitement,taux_traite').eq('foyer_id',foyerId)
     ])
     for (const r of [p, v, l, ph, a, fo, ft]) if (r.error) setError(r.error.message)
