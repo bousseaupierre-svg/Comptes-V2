@@ -15,7 +15,6 @@ type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: 
 type HistoryRow = { month: string; gross: number; net: number; financial:number; realEstate:number; debt:number; fiscalClaim:number }
 type FiscalOperation = { id:string; date_operation:string; type_operation:string; reduction_estimee:number }
 type FiscalRefund = { operation_fiscale_id:string; date_remboursement:string; montant:number }
-type FiscalTreatment = { operation_fiscale_id:string; date_traitement:string; taux_traite:number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
 const today = () => new Date().toISOString().slice(0, 10)
@@ -35,7 +34,6 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const [assetValues, setAssetValues] = useState<AssetValue[]>([])
   const [assetHistory, setAssetHistory] = useState<AssetValue[]>([])
   const [fiscalOperations,setFiscalOperations]=useState<FiscalOperation[]>([])
-  const [fiscalTreatments,setFiscalTreatments]=useState<FiscalTreatment[]>([])
   const [fiscalRefunds,setFiscalRefunds]=useState<FiscalRefund[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -48,18 +46,17 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const load = useCallback(async () => {
     if (!supabase) return
     setBusy(true); setError('')
-    const [p, v, l, ph, a, fo, ft, fr] = await Promise.all([
+    const [p, v, l, ph, a, fo, fr] = await Promise.all([
       supabase.from('biens_immobiliers').select('id,nom,compte_id,notes,date_acquisition').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur,version').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at,capital_initial,date_deblocage,date_premiere_echeance').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: true }),
       supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('operations_fiscales').select('id,date_operation,type_operation,reduction_estimee').eq('foyer_id',foyerId).is('archived_at',null),
-      supabase.from('operations_fiscales_traitements').select('operation_fiscale_id,date_traitement,taux_traite').eq('foyer_id',foyerId),
       supabase.from('operations_fiscales_remboursements').select('operation_fiscale_id,date_remboursement,montant').eq('foyer_id',foyerId)
     ])
-    for (const r of [p, v, l, ph, a, fo, ft, fr]) if (r.error) setError(r.error.message)
-    setFiscalOperations((fo.data??[]) as FiscalOperation[]); setFiscalTreatments((ft.data??[]) as FiscalTreatment[]); setFiscalRefunds((fr.data??[]) as FiscalRefund[])
+    for (const r of [p, v, l, ph, a, fo, fr]) if (r.error) setError(r.error.message)
+    setFiscalOperations((fo.data??[]) as FiscalOperation[]); setFiscalRefunds((fr.data??[]) as FiscalRefund[])
     const propertyRows = (p.data ?? []) as Property[]
     const realLoanRows = (l.data ?? []) as Loan[]
     const noteLoans: Loan[] = propertyRows.filter(property => !realLoanRows.some(loan => loan.bien_id === property.id)).flatMap(property => { const crd = noteDebt(property.notes); return crd === null ? [] : [{ id: 'fiche-' + property.id, bien_id: property.id, nom: 'Financement (fiche du bien)', crd_note: crd }] })
