@@ -13,7 +13,8 @@ type AccountSnapshot = { compte_id: string; date_solde: string; solde: number; v
 type Asset = { id: string; compte_id: string; type_actif: string; nom: string }
 type AssetValue = { actif_id: string; date_valorisation: string; valeur_totale: number; version?:number; created_at?:string }
 type HistoryRow = { month: string; gross: number; net: number; financial:number; realEstate:number; debt:number; fiscalClaim:number }
-type FiscalOperation = { id:string; date_operation:string; type_operation:string; reduction_estimee:number; deja_traite:boolean; taux_deja_traite:number; date_remboursement_effective:string|null }
+type FiscalOperation = { id:string; date_operation:string; type_operation:string; reduction_estimee:number }
+type FiscalRefund = { operation_fiscale_id:string; date_remboursement:string; montant:number }
 type FiscalTreatment = { operation_fiscale_id:string; date_traitement:string; taux_traite:number }
 
 const eur = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)
@@ -35,6 +36,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const [assetHistory, setAssetHistory] = useState<AssetValue[]>([])
   const [fiscalOperations,setFiscalOperations]=useState<FiscalOperation[]>([])
   const [fiscalTreatments,setFiscalTreatments]=useState<FiscalTreatment[]>([])
+  const [fiscalRefunds,setFiscalRefunds]=useState<FiscalRefund[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [view, setView] = useState<'gross' | 'net'>('net')
@@ -46,17 +48,18 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
   const load = useCallback(async () => {
     if (!supabase) return
     setBusy(true); setError('')
-    const [p, v, l, ph, a, fo, ft] = await Promise.all([
+    const [p, v, l, ph, a, fo, ft, fr] = await Promise.all([
       supabase.from('biens_immobiliers').select('id,nom,compte_id,notes,date_acquisition').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur,version').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: false }),
       supabase.from('prets_immobiliers').select('id,bien_id,compte_id,nom,archived_at,capital_initial,date_deblocage,date_premiere_echeance').eq('foyer_id', foyerId).is('archived_at', null),
       supabase.from('valorisation_immobilieres').select('bien_id,date_valorisation,valeur').eq('foyer_id', foyerId).eq('est_courante', true).order('date_valorisation', { ascending: true }),
       supabase.from('actifs').select('id,compte_id,type_actif,nom').eq('foyer_id', foyerId).is('archived_at', null),
-      supabase.from('operations_fiscales').select('id,date_operation,type_operation,reduction_estimee,deja_traite,taux_deja_traite,date_remboursement_effective').eq('foyer_id',foyerId).is('archived_at',null),
-      supabase.from('operations_fiscales_traitements').select('operation_fiscale_id,date_traitement,taux_traite').eq('foyer_id',foyerId)
+      supabase.from('operations_fiscales').select('id,date_operation,type_operation,reduction_estimee').eq('foyer_id',foyerId).is('archived_at',null),
+      supabase.from('operations_fiscales_traitements').select('operation_fiscale_id,date_traitement,taux_traite').eq('foyer_id',foyerId),
+      supabase.from('operations_fiscales_remboursements').select('operation_fiscale_id,date_remboursement,montant').eq('foyer_id',foyerId)
     ])
-    for (const r of [p, v, l, ph, a, fo, ft]) if (r.error) setError(r.error.message)
-    setFiscalOperations((fo.data??[]) as FiscalOperation[]); setFiscalTreatments((ft.data??[]) as FiscalTreatment[])
+    for (const r of [p, v, l, ph, a, fo, ft, fr]) if (r.error) setError(r.error.message)
+    setFiscalOperations((fo.data??[]) as FiscalOperation[]); setFiscalTreatments((ft.data??[]) as FiscalTreatment[]); setFiscalRefunds((fr.data??[]) as FiscalRefund[])
     const propertyRows = (p.data ?? []) as Property[]
     const realLoanRows = (l.data ?? []) as Loan[]
     const noteLoans: Loan[] = propertyRows.filter(property => !realLoanRows.some(loan => loan.bien_id === property.id)).flatMap(property => { const crd = noteDebt(property.notes); return crd === null ? [] : [{ id: 'fiche-' + property.id, bien_id: property.id, nom: 'Financement (fiche du bien)', crd_note: crd }] })
@@ -175,11 +178,11 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
         const balance = d ? Number(d.capital_restant_du) || 0 : (loanStarted && Number(loan.capital_initial) > 0 ? Number(loan.capital_initial) : month === currentMonth ? Number(loan.crd_note) || 0 : 0)
         return sum + Math.max(0, balance)
       }, 0)
-      const fiscalClaim = fiscalOperations.filter(op=>op.date_operation<=end&&(!op.date_remboursement_effective||op.date_remboursement_effective>end)).reduce((sum,op)=>{const done=(op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id&&t.date_traitement<=end).reduce((s,t)=>s+Number(t.taux_traite),0);return sum+Number(op.reduction_estimee)*Math.max(0,1-done/100)},0)
+      const fiscalClaim = fiscalOperations.filter(op=>op.date_operation<=end).reduce((sum,op)=>{const received=fiscalRefunds.filter(r=>r.operation_fiscale_id===op.id&&r.date_remboursement<=end).reduce((s,r)=>s+Number(r.montant),0);return sum+Math.max(0,Number(op.reduction_estimee)-received)},0)
       const gross = financial + realEstate + fiscalClaim
       return { month, gross, net: gross - debt, financial, realEstate, debt, fiscalClaim }
     })
-  }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalTreatments])
+  }, [accounts, accountHistory, propertyHistory, assetHistory, assets, properties, loanHistory, loans, fiscalOperations, fiscalRefunds])
 
   const communalOwner=useMemo(()=>accounts.flatMap(a=>a.owners??[]).find(o=>/joint|commun/i.test(o.nom)),[accounts])
   const model = useMemo(() => {
@@ -188,7 +191,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     for (const d of dues) if (!latestDues.has(d.pret_id)) latestDues.set(d.pret_id, d)
     const excludedAccountIds = new Set([...properties.map(x=>x.compte_id), ...loans.map(x=>x.compte_id).filter(Boolean) as string[]])
     const activeAccounts = accounts.filter(a => !a.archived_at && !a.compte_parent_id && !excludedAccountIds.has(a.id) && !['bien_immobilier', 'pret_immobilier'].includes(a.typeCode ?? ''))
-    const accountTotal = activeAccounts.reduce((s, a) => s + accountValue(a), 0) + fiscalOperations.reduce((sum,op)=>sum+(op.date_remboursement_effective?0:Number(op.reduction_estimee)*Math.max(0,1-((op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0))/100)),0)
+    const accountTotal = activeAccounts.reduce((s, a) => s + accountValue(a), 0) + fiscalOperations.reduce((sum,op)=>sum+Math.max(0,Number(op.reduction_estimee)-fiscalRefunds.filter(r=>r.operation_fiscale_id===op.id).reduce((s,r)=>s+Number(r.montant),0)),0)
     const propertyValues = properties.map(p => {
       const linked = p.compte_id ? currentAssetByAccount.get(p.compte_id) : undefined
       const account = accounts.find(a => a.id === p.compte_id)
@@ -231,7 +234,7 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
     }
     const gross = accountTotal + realEstateTotal
     return { accountTotal, realEstateTotal, debtTotal, gross, net: gross - debtTotal, owners: [...owners.values()].sort((a, b) => (b.assets - b.debt) - (a.assets - a.debt)), propertyValues, debtRows, propertyCount: properties.length, loanCount: loans.length }
-  }, [accounts, properties, values, loans, dues, accountValue, currentAssetByAccount, fiscalOperations, fiscalTreatments, communalOwner])
+  }, [accounts, properties, values, loans, dues, accountValue, currentAssetByAccount, fiscalOperations, fiscalRefunds, communalOwner])
 
   const ownerAccountGroups = useMemo(() => {
     if (!selectedOwner) return []
@@ -282,6 +285,6 @@ export default function WealthPage({ foyerId, accounts }: { foyerId: string; acc
       {busy ? <div className="empty-state">Chargement…</div> : model.owners.length ? model.owners.map(o => <button type="button" className="data-card owner-detail-button" key={o.id} onClick={()=>setSelectedOwner(o.id)}><div><b>{o.name}</b><small>Actifs {eur(o.assets)} · Dettes {eur(o.debt)}</small></div><strong>{eur(o.assets - o.debt)}</strong><span>Voir le détail ›</span></button>) : <div className="empty-state">Aucune répartition disponible.</div>}
       <p className="muted"></p>
     </section>
-    {selectedOwner&&<div className="modal-backdrop" onClick={()=>setSelectedOwner(null)}><div className="modal-card" onClick={e=>e.stopPropagation()}><div className="surface-heading"><div><h2>Détail du patrimoine</h2><p>{model.owners.find(o=>o.id===selectedOwner)?.name}</p></div><button className="secondary-action" onClick={()=>setSelectedOwner(null)}>Fermer</button></div><h3>Comptes et placements par catégorie d’actifs</h3>{ownerAccountGroups.map(([category,items])=><section key={category}><h4>{category}</h4>{items.map(a=><div className="data-card" key={a.id}><span>{a.nom}</span><strong>{eur(selectedOwner === 'unassigned' ? accountValue(a) : accountValue(a)*((a.owners?.find(o=>o.id===selectedOwner)?.quote_part??0)/100))}</strong></div>)}</section>)}{selectedOwner===communalOwner?.id&&<><h3>Avantages fiscaux estimés</h3>{['girardin','don','garde_enfants'].map(type=>{const amount=fiscalOperations.filter(op=>op.type_operation===type).reduce((sum,op)=>{const done=(op.deja_traite?Number(op.taux_deja_traite):0)+fiscalTreatments.filter(t=>t.operation_fiscale_id===op.id).reduce((s,t)=>s+Number(t.taux_traite),0);return sum+Number(op.reduction_estimee)*Math.max(0,1-done/100)},0);return <div className="data-card" key={type}><span>{type==='girardin'?'Girardin':type==='don'?'Dons':'Garde d’enfants'}</span><strong>{eur(amount)}</strong></div>})}</>}<h3>Immobilier</h3>{model.propertyValues?.filter((p:any)=>{const shares=accounts.find(a=>a.id===p.property.compte_id)?.owners?.filter(o=>o.id&&o.quote_part>0)??[];return selectedOwner==='unassigned'?shares.length===0:shares.some(o=>o.id===selectedOwner)}).map((p:any)=>{const shares=accounts.find(a=>a.id===p.property.compte_id)?.owners?.filter(o=>o.id&&o.quote_part>0)??[];const share=shares.find(o=>o.id===selectedOwner)?.quote_part??0;return <div className="data-card" key={p.property.id}><span>{p.property.nom}</span><strong>{eur(selectedOwner==='unassigned'?p.value:p.value*share/Math.max(1,shares.reduce((sum,o)=>sum+o.quote_part,0)))}</strong></div>})}<h3>Emprunts</h3>{model.debtRows?.filter((d:any)=>{const p=properties.find(x=>x.id===d.loan.bien_id),shares=accounts.find(x=>x.id===p?.compte_id)?.owners?.filter(o=>o.id&&o.quote_part>0)??[];return selectedOwner==='unassigned'?shares.length===0:shares.some(o=>o.id===selectedOwner)}).map((d:any)=><div className="data-card" key={d.loan.id}><span>{d.loan.nom}</span><strong>− {eur(d.balance)}</strong></div>)}</div></div>}
+    {selectedOwner&&<div className="modal-backdrop" onClick={()=>setSelectedOwner(null)}><div className="modal-card" onClick={e=>e.stopPropagation()}><div className="surface-heading"><div><h2>Détail du patrimoine</h2><p>{model.owners.find(o=>o.id===selectedOwner)?.name}</p></div><button className="secondary-action" onClick={()=>setSelectedOwner(null)}>Fermer</button></div><h3>Comptes et placements par catégorie d’actifs</h3>{ownerAccountGroups.map(([category,items])=><section key={category}><h4>{category}</h4>{items.map(a=><div className="data-card" key={a.id}><span>{a.nom}</span><strong>{eur(selectedOwner === 'unassigned' ? accountValue(a) : accountValue(a)*((a.owners?.find(o=>o.id===selectedOwner)?.quote_part??0)/100))}</strong></div>)}</section>)}{selectedOwner===communalOwner?.id&&<><h3>Avantages fiscaux estimés</h3>{['girardin','don','garde_enfants'].map(type=>{const amount=fiscalOperations.filter(op=>op.type_operation===type).reduce((sum,op)=>sum+Math.max(0,Number(op.reduction_estimee)-fiscalRefunds.filter(r=>r.operation_fiscale_id===op.id).reduce((s,r)=>s+Number(r.montant),0)),0);return <div className="data-card" key={type}><span>{type==='girardin'?'Girardin':type==='don'?'Dons':'Garde d’enfants'}</span><strong>{eur(amount)}</strong></div>})}</>}<h3>Immobilier</h3>{model.propertyValues?.filter((p:any)=>{const shares=accounts.find(a=>a.id===p.property.compte_id)?.owners?.filter(o=>o.id&&o.quote_part>0)??[];return selectedOwner==='unassigned'?shares.length===0:shares.some(o=>o.id===selectedOwner)}).map((p:any)=>{const shares=accounts.find(a=>a.id===p.property.compte_id)?.owners?.filter(o=>o.id&&o.quote_part>0)??[];const share=shares.find(o=>o.id===selectedOwner)?.quote_part??0;return <div className="data-card" key={p.property.id}><span>{p.property.nom}</span><strong>{eur(selectedOwner==='unassigned'?p.value:p.value*share/Math.max(1,shares.reduce((sum,o)=>sum+o.quote_part,0)))}</strong></div>})}<h3>Emprunts</h3>{model.debtRows?.filter((d:any)=>{const p=properties.find(x=>x.id===d.loan.bien_id),shares=accounts.find(x=>x.id===p?.compte_id)?.owners?.filter(o=>o.id&&o.quote_part>0)??[];return selectedOwner==='unassigned'?shares.length===0:shares.some(o=>o.id===selectedOwner)}).map((d:any)=><div className="data-card" key={d.loan.id}><span>{d.loan.nom}</span><strong>− {eur(d.balance)}</strong></div>)}</div></div>}
   </div>
 }
