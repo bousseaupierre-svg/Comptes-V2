@@ -29,7 +29,7 @@ export default function TaxesPage({foyerId,userId}:{foyerId:string;userId:string
    const inserts=candidates.map((t:any)=>{const isChildcare=/kinou?sgarde|kinougarde/i.test(String(t.libelle??''));const rate=isChildcare?50:75;return {foyer_id:foyerId,type_operation:isChildcare?'garde_enfants':'don',libelle:String(t.libelle??(isChildcare?'Kinougarde':'Don')),date_operation:t.date_operation,annee_fiscale:Number(String(t.date_operation).slice(0,4)),montant_investi:Math.abs(Number(t.montant)),taux_reduction:rate,reduction_estimee:Math.abs(Number(t.montant))*rate/100,transaction_id:t.id,notes:'Import automatique depuis les opérations du compte courant',deja_traite:false,taux_deja_traite:0}})
    const {error:e}=await supabase.from('operations_fiscales').insert(inserts);if(e)setError(e.message)
   }
-  const ops=candidates.length?await supabase.from('operations_fiscales').select('id,type_operation,libelle,date_operation,annee_fiscale,montant_investi,taux_reduction,reduction_estimee,deja_traite,taux_deja_traite,transaction_id').eq('foyer_id',foyerId).is('archived_at',null).order('date_operation',{ascending:false}):operations
+  const ops=candidates.length?await supabase.from('operations_fiscales').select('id,type_operation,libelle,date_operation,annee_fiscale,montant_investi,taux_reduction,reduction_estimee,deja_traite,taux_deja_traite,transaction_id,date_remboursement_prevue,date_remboursement_effective').eq('foyer_id',foyerId).is('archived_at',null).order('date_operation',{ascending:false}):operations
   if(ops.error){setError(ops.error.message);setBusy(false);return}
   const treatmentRows=(stages.data??[]) as Treatment[]
   setRows((ops.data??[]).map((r:any)=>({...r,traitements:treatmentRows.filter(t=>t.operation_fiscale_id===r.id)})) as Tax[])
